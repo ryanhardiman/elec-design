@@ -299,3 +299,12 @@ Each stage ends with a usable app, passing tests and an updated README.
 | Hosting | Build local-first now (runs on a computer or any free static host for testing). Later: a proper website with logins. To make that easy, all storage goes through one `ProjectStore` / `DataStore` interface, so a hosted backend with accounts (e.g. a managed auth + database service) can be added without touching the engine or screens. |
 | Standards data source | When a stage needs a table, Claude asks for it by name and edition; the user pastes it from their own licensed copy. It is stored as a built-in data pack, kept in a private data folder (never in a public repository). Every table records its source (standard, edition, amendment, table number, who entered it, date). Every result, library entry and report that uses it shows a notice: which edition the values came from, and that the user must confirm it is still the current edition before relying on it. Before the hosted version shares these values with other accounts, the owner should get a distribution licence from Standards Australia; until then the built-in pack is for the owner's own use, and other accounts can paste their own. |
 | Table data entry | Paste from a spreadsheet: each table screen accepts a pasted block (tab-separated, as Excel/Google Sheets copy it), previews it against the table's expected columns, flags blanks or non-numbers, then saves with status 'entered'. A blank spreadsheet template can be downloaded for each table so the columns line up. |
+
+---
+
+## 8. As built – stage 1 notes
+
+- State and distributor rules are stored as ordinary data tables (`VIC.RULES`, `VIC.DNSP.<id>`) rather than a separate `jurisdictions/` folder, so they use the same paste, edition and verification screens.
+- Table definitions (`src/data/tables.ts`) are separate from table values (entered on the device, the private pack in `src/data/private/`, or the training pack).
+- The reference library is generated from `docs/calculations-reference.md` at build time.
+- The design report (PDF) arrives in stage 3; stage 1 has a printable circuit schedule.

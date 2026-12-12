@@ -1,0 +1,124 @@
+# AU Electrical Design – Class 1a (Victoria)
+
+A web app for designing the electrical installation of a new single dwelling (NCC Class 1a) in Australia,
+starting with Victoria. It does two jobs:
+
+1. **Reference** – every design calculation with its formula, source clause/table, worked example and gotchas.
+2. **Design** – enter a house's loads, boards and circuits and work through the design step by step, each result
+   feeding the next, with failures flagged in red and one-tap fixes.
+
+> **Disclaimer.** This is a design aid. It does not replace the electrician's own judgement, the published
+> Standards, the NCC, the Victorian Service & Installation Rules or distributor requirements.
+
+## Status – stage 1 (minimum working version)
+
+| Built | Coming |
+|---|---|
+| Projects (create, duplicate, export/import JSON), project setup with editions | Stage 2: protection, loop impedance, fault current, earthing/bonding |
+| Loads by room and by load group | Stage 3: RCDs, conduit fill, NCC lighting, PDF design report |
+| Boards, consumer mains, submains, circuits | Stage 4: solar PV, battery, hot water, three-phase balancing |
+| Step 1 maximum demand (incl. cooking and EV), step 2 mains/submains, step 4 cable sizing with derating, step 5 voltage drop with running totals | Stage 5: verification tests, project re-check after data changes |
+| Circuit schedule (printable), reference library, quick-reference sheet, 5 quick calculators | Stage 6: template for other states |
+| Standards data screens: paste from spreadsheet, edition, verified status, checklist | |
+| Training data pack (illustrative values) and example house | |
+
+## Running it
+
+Needs Node.js 20 or later.
+
+```bash
+npm install
+npm run dev        # development server at http://localhost:5173
+npm test           # unit tests
+npm run build      # production build into dist/ (static files – any web host)
+npm run preview    # serve the production build locally
+```
+
+The app is a Progressive Web App: open it on a phone and "Add to Home Screen" to use it offline on site.
+Projects and entered data are stored in the browser on that device (IndexedDB). Use **Export** to keep records.
+
+## Tech stack (and why)
+
+- **TypeScript** throughout – one language, types catch unit and shape mistakes.
+- **React + Vite** UI, **Tailwind** for mobile-first layout, **vite-plugin-pwa** for offline use.
+- **Dexie** (IndexedDB) for local storage – no server to maintain. All storage goes through `src/store/`, so a
+  hosted backend with logins can be added later without changing the engine or screens.
+- **Vitest** for tests. **react-markdown** renders the reference library straight from `docs/`.
+
+## Folder layout
+
+```
+docs/
+  calculations-reference.md   The calculations reference – source of the library and the tests
+  architecture-and-plan.md    Architecture, data model, screens, build plan, decisions
+src/
+  engine/        Pure calculation code. No UI, storage or browser imports (a test enforces this).
+    calcs/       One file per calculation (md.ts, ccc.ts, vd.ts, ev.ts)
+    pipeline.ts  Runs the design steps in order
+    project.ts   Project data model
+    examples/    The example house used by the tests and the demo project
+  data/
+    tables.ts    Table DEFINITIONS (columns and rows to fill) – no Standards values
+    catalogue.ts Cable types, installation methods etc. (names only)
+    training/    Training pack: illustrative values, NOT from any Standard, NOT FOR DESIGN
+    private/     Your licensed table values as JSON (git-ignored, never published)
+    resolve.ts   Picks the values each calculation uses
+    paste.ts     Spreadsheet paste parser
+  store/         Local storage, import/export
+  ui/            Screens and components
+tests/           Unit tests (engine, data, architecture boundary)
+```
+
+## Standards data – how it works
+
+Australian Standards are copyrighted, so **no table values from them are in the source code**. Each table is
+defined (columns and rows) in `src/data/tables.ts` and ships empty, marked *Not entered*.
+
+Values are resolved in this order: **entered on this device → built-in private pack → not entered**.
+A calculation that needs a missing value stops and says exactly which table to fill in. Every result lists the
+table values it used, with the edition and status (not entered / entered / verified / training).
+
+### Entering or updating a table
+
+1. Open **Data** in the app. The checklist shows every table still to do and which calculations use it.
+2. Open a table. Optionally download the blank template (tab-separated) to line your spreadsheet up.
+3. Copy the cells from your spreadsheet and paste them into the box. Check the preview for blanks or bad values,
+   then **Use these values**.
+4. Enter the **edition** the values came from (e.g. `AS/NZS 3008.1.1:2017 + A2`) and save.
+5. After checking against the Standard, **Save and mark verified**.
+
+### Building your data into the app
+
+Export from the Data screen and put the JSON file(s) in `src/data/private/`, then rebuild. These files are
+git-ignored. They are covered by your own licence: before a hosted version is shared with other people, get a
+licence from Standards Australia to distribute the values, or have each account enter its own.
+
+### When a new edition is published
+
+Enter the new edition's values on the same tables (record the new edition). Projects record the editions they
+were designed to (Setup → Editions used); stage 5 adds a re-check screen that shows what changed.
+
+### Training mode
+
+The training pack holds the illustrative (‡ITV) values from the worked examples in `docs/`. It lets you try the
+app and it is what the unit tests run against. Anything using it shows a **TRAINING DATA – NOT FOR DESIGN** banner.
+
+## Adding a calculation
+
+1. Write its section in `docs/calculations-reference.md` with an anchor `<a id="calc.your-id"></a>` and the six
+   headings (Purpose, Source, Formula, Limits/table values, Worked example, Common mistakes). It appears in the
+   library automatically.
+2. If it needs table values, add a `TableDef` to `src/data/tables.ts` (and illustrative values to the training pack
+   if the worked example needs them).
+3. Add `src/engine/calcs/your-id.ts`: a pure function `(ctx, input) => CalcResult` using `Builder` to record
+   working lines, table lookups (`b.value(...)`), flags and fixes.
+4. Add the step to `STEP_DEFS` and `runDesign` in `src/engine/pipeline.ts` if it is part of the design workflow.
+5. Add a quick calculator form in `src/ui/screens/QuickCalcs.tsx`.
+6. Add tests in `tests/engine/` using the worked example and `trainingCtx()`.
+
+## Adding another state
+
+State and distributor rules are tables like any other (`VIC.RULES`, `VIC.DNSP.<id>`). To add a state, add its
+`<STATE>.RULES` and distributor tables in `src/data/tables.ts`, add the state to the project `site.state` type
+and the Setup screen, and add its distributors. The engine reads rules through `Builder.rule()`, which checks the
+distributor table first and then the state table.

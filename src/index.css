@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+details > summary::-webkit-details-marker { display: none; }
+.prose-ref h3 { font-size: 1.1rem; font-weight: 600; margin: 0.5rem 0; }
+.prose-ref h2 { font-size: 1.25rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+.prose-ref p { margin: 0.5rem 0; }
+.prose-ref ul { list-style: disc; padding-left: 1.25rem; margin: 0.5rem 0; }
+.prose-ref table { border-collapse: collapse; margin: 0.5rem 0; font-size: 0.85rem; display: block; overflow-x: auto; }
+.prose-ref th, .prose-ref td { border: 1px solid #cbd5e1; padding: 0.25rem 0.5rem; vertical-align: top; }
+.prose-ref th { background: #f1f5f9; }
+.prose-ref pre { background: #0f172a; color: #e2e8f0; padding: 0.75rem; border-radius: 0.375rem; overflow-x: auto; font-size: 0.8rem; }
+.prose-ref code { font-size: 0.85em; }
+.prose-ref blockquote { border-left: 4px solid #94a3b8; padding-left: 0.75rem; color: #475569; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+}

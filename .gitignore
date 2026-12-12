@@ -5,3 +5,4 @@ dev-dist
 # Standards table values pasted from a licensed copy – never publish
 src/data/private/*.json
 !src/data/private/README.md
+*.tsbuildinfo
