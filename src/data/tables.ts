@@ -1,0 +1,269 @@
+// Table definitions (structure only). No Standards values here.
+import type { ColumnDef, Row, StandardInfo, TableDef } from './types';
+import {
+  AMBIENT_AIR_COLS,
+  AMBIENT_GROUND_COLS,
+  CABLE_TYPES,
+  GROUPING_ARRANGEMENTS,
+  GROUPING_MAX_COLS,
+  INSTALL_METHODS,
+} from './catalogue';
+
+export const STANDARDS: StandardInfo[] = [
+  { id: 'AS3000', name: 'AS/NZS 3000 Wiring Rules', defaultEdition: '2018 (with amendments)', notes: 'Confirm whether a later edition applies.' },
+  { id: 'AS3008_1_1', name: 'AS/NZS 3008.1.1 Selection of cables', defaultEdition: '2017 (with amendments)', notes: '' },
+  { id: 'AS3017', name: 'AS/NZS 3017 Verification guidelines', defaultEdition: '2022', notes: '' },
+  { id: 'AS4777_1', name: 'AS/NZS 4777.1 Inverter installation', defaultEdition: '2024', notes: '' },
+  { id: 'AS5033', name: 'AS/NZS 5033 PV arrays', defaultEdition: '2021 (with amendments)', notes: '' },
+  { id: 'AS5139', name: 'AS/NZS 5139 Battery systems', defaultEdition: '2019', notes: '' },
+  { id: 'NCC', name: 'National Construction Code – Housing Provisions', defaultEdition: 'NCC 2022', notes: 'Free from the ABCB.' },
+  { id: 'VIC_SIR', name: 'Victorian Service & Installation Rules', defaultEdition: 'Current edition', notes: 'Free from the distributors.' },
+  { id: 'DNSP', name: 'Distributor technical requirements', defaultEdition: 'Current', notes: '' },
+];
+
+// ---------- Maximum demand (Appendix C Table C1) ----------
+
+export const MD_RULE_TYPES = ['points', 'percent', 'percent_or_fixed', 'full', 'fixed'] as const;
+export type MdRuleType = (typeof MD_RULE_TYPES)[number];
+
+export const MD_GROUPS = [
+  { id: 'lighting', name: 'Lighting points' },
+  { id: 'socket10', name: '10 A socket-outlet points' },
+  { id: 'socket15_20', name: '15 A and 20 A socket outlets' },
+  { id: 'cooking_range', name: 'Cooking – single range' },
+  { id: 'cooking_separate', name: 'Cooking – separate oven(s) and cooktop(s)' },
+  { id: 'heating_ac', name: 'Fixed space heating and air conditioning' },
+  { id: 'storage_water', name: 'Storage water heaters (incl. heat pump)' },
+  { id: 'inst_water', name: 'Instantaneous water heaters' },
+  { id: 'pool_spa', name: 'Pool and spa heating/pumps' },
+  { id: 'ev', name: 'EV charging equipment (unmanaged)' },
+  { id: 'other_fixed', name: 'Other fixed appliances' },
+] as const;
+export type MdGroupId = (typeof MD_GROUPS)[number]['id'];
+
+const tc1Columns: ColumnDef[] = [
+  { id: 'group', label: 'Group', type: 'string', key: true },
+  { id: 'rule', label: 'Rule type', type: 'string', options: [...MD_RULE_TYPES] },
+  { id: 'a_first', label: 'A for first points', type: 'number', unit: 'A' },
+  { id: 'n_first', label: 'First points (count)', type: 'number' },
+  { id: 'a_step', label: 'A per further step', type: 'number', unit: 'A' },
+  { id: 'n_step', label: 'Points per step', type: 'number' },
+  { id: 'percent', label: 'Percent of connected', type: 'number', unit: '%' },
+  { id: 'fixed_a', label: 'Fixed / minimum', type: 'number', unit: 'A' },
+  { id: 'note', label: 'Note (clause/table ref)', type: 'string' },
+];
+
+// ---------- Rules (single values) ----------
+
+export interface RuleDef {
+  id: string;
+  label: string;
+  unit?: string;
+}
+
+const rulesColumns: ColumnDef[] = [
+  { id: 'rule', label: 'Rule', type: 'string', key: true },
+  { id: 'value', label: 'Value', type: 'number' },
+  { id: 'unit', label: 'Unit', type: 'string', key: true },
+  { id: 'ref', label: 'Clause/section reference', type: 'string' },
+];
+
+export const AS3000_RULES: RuleDef[] = [
+  { id: 'vd_limit_pct', label: 'Voltage drop limit, point of supply to any point', unit: '%' },
+  { id: 'vd_limit_onsite_tx_pct', label: 'Voltage drop limit where supplied from an on-site transformer', unit: '%' },
+];
+
+export const SUPPLY_RULES: RuleDef[] = [
+  { id: 'single_phase_max_A', label: 'Largest maximum demand per phase accepted on a single-phase service', unit: 'A' },
+  { id: 'service_fuse_A', label: 'Typical service fuse rating (single phase)', unit: 'A' },
+  { id: 'cm_min_size_mm2', label: 'Minimum consumer mains conductor size (copper)', unit: 'mm²' },
+  { id: 'fault_level_kA', label: 'Declared prospective fault level at the point of supply', unit: 'kA' },
+  { id: 'export_limit_kW', label: 'Inverter export limit per phase without further assessment', unit: 'kW' },
+];
+
+function rulesTemplate(rules: RuleDef[]): Row[] {
+  return rules.map((r) => ({ rule: r.id, value: null, unit: r.unit ?? '', ref: null }));
+}
+
+// ---------- AS/NZS 3008.1.1 ----------
+
+function cccDef(ct: (typeof CABLE_TYPES)[number]): TableDef {
+  return {
+    key: `AS3008.CCC.${ct.id}`,
+    standardId: 'AS3008_1_1',
+    source: 'Current-carrying capacity tables (e.g. Tables 4–21) – select the table for this cable type',
+    title: `Current ratings – ${ct.name}`,
+    description: `Continuous current-carrying capacity (A) at the table reference ambient, conductor at ${ct.ratingTempC} °C, for each installation method. Leave a cell blank if the method does not apply.`,
+    columns: [
+      { id: 'size_mm2', label: 'Size', type: 'number', unit: 'mm²', key: true },
+      ...INSTALL_METHODS.map((m) => ({ id: m.id, label: m.name, type: 'number' as const, unit: 'A' })),
+    ],
+    templateRows: ct.sizes.map((s) => ({ size_mm2: s, ...Object.fromEntries(INSTALL_METHODS.map((m) => [m.id, null])) })),
+    usedBy: ['calc.ccc', 'calc.mains'],
+    dependsOn: ['edition'],
+    entryNotes: 'Paste the size column and one column per installation method in the order shown. Single-phase (two loaded conductors) values.',
+  };
+}
+
+function vcDef(ct: (typeof CABLE_TYPES)[number]): TableDef {
+  return {
+    key: `AS3008.VC.${ct.id}`,
+    standardId: 'AS3008_1_1',
+    source: 'Voltage drop tables (e.g. Tables 40–42)',
+    title: `Voltage drop (mV/A.m) – ${ct.name}`,
+    description: `Unit voltage drop V_c at conductor temperature ${ct.ratingTempC} °C. Single-phase and three-phase values.`,
+    columns: [
+      { id: 'size_mm2', label: 'Size', type: 'number', unit: 'mm²', key: true },
+      { id: 'vc_1ph', label: 'V_c single phase', type: 'number', unit: 'mV/A.m' },
+      { id: 'vc_3ph', label: 'V_c three phase', type: 'number', unit: 'mV/A.m' },
+    ],
+    templateRows: ct.sizes.map((s) => ({ size_mm2: s, vc_1ph: null, vc_3ph: null })),
+    usedBy: ['calc.vd'],
+    dependsOn: ['edition'],
+  };
+}
+
+const groupingCols: ColumnDef[] = [
+  { id: 'arrangement', label: 'Arrangement', type: 'string', key: true },
+  ...Array.from({ length: GROUPING_MAX_COLS }, (_, i) => ({
+    id: `n${i + 1}`,
+    label: i + 1 === GROUPING_MAX_COLS ? `${i + 1}+ circuits` : `${i + 1} circuit${i ? 's' : ''}`,
+    type: 'number' as const,
+  })),
+];
+
+function ambientDef(kind: 'air' | 'ground'): TableDef {
+  const cols = kind === 'air' ? AMBIENT_AIR_COLS : AMBIENT_GROUND_COLS;
+  return {
+    key: kind === 'air' ? 'AS3008.AMBIENT_AIR' : 'AS3008.AMBIENT_GROUND',
+    standardId: 'AS3008_1_1',
+    source: 'Ambient temperature rating factors (e.g. Table 27)',
+    title: `Ambient temperature factors – ${kind}`,
+    description: `Rating factor by conductor operating temperature (row) and ${kind} ambient temperature (column).`,
+    columns: [
+      { id: 'conductor_c', label: 'Conductor temp', type: 'number', unit: '°C', key: true },
+      ...cols.map((c) => ({ id: `t${c}`, label: `${c} °C`, type: 'number' as const })),
+    ],
+    templateRows: [60, 75, 90, 110].map((t) => ({ conductor_c: t, ...Object.fromEntries(cols.map((c) => [`t${c}`, null])) })),
+    usedBy: ['calc.ccc'],
+    dependsOn: ['edition'],
+    entryNotes: 'Where an ambient is between two columns the app uses the next higher ambient (conservative).',
+  };
+}
+
+export const DNSP_NAMES_LIST = [
+  { id: 'powercor', name: 'Powercor' },
+  { id: 'citipower', name: 'CitiPower' },
+  { id: 'united_energy', name: 'United Energy' },
+  { id: 'jemena', name: 'Jemena' },
+  { id: 'ausnet', name: 'AusNet Services' },
+];
+const DNSP_NAMES: Record<string, string> = Object.fromEntries(DNSP_NAMES_LIST.map((d) => [d.id, d.name]));
+
+export const TABLE_DEFS: TableDef[] = [
+  {
+    key: 'AS3000.TC1',
+    standardId: 'AS3000',
+    source: 'Appendix C, Table C1 (single domestic installation, per phase) and its notes',
+    title: 'Maximum demand allowances – domestic',
+    description:
+      'One row per load group. Choose the rule type that matches how the table states the allowance: ' +
+      'points = A_first for the first n_first points plus A_step for each further n_step points or part; ' +
+      'percent = % of connected current; percent_or_fixed = the greater of % of connected and the fixed value; ' +
+      'full = full connected current; fixed = fixed value.',
+    columns: tc1Columns,
+    templateRows: MD_GROUPS.map((g) => ({ group: g.id, rule: null, a_first: null, n_first: null, a_step: null, n_step: null, percent: null, fixed_a: null, note: null })),
+    usedBy: ['calc.md', 'calc.cooking', 'calc.ev'],
+    dependsOn: ['edition'],
+  },
+  {
+    key: 'AS3000.RULES',
+    standardId: 'AS3000',
+    source: 'Clause 3.6 (voltage drop) – check clause numbers in your edition',
+    title: 'AS/NZS 3000 single-value limits',
+    description: 'Limits used by the calculations.',
+    columns: rulesColumns,
+    templateRows: rulesTemplate(AS3000_RULES),
+    usedBy: ['calc.vd'],
+    dependsOn: ['edition'],
+  },
+  ...CABLE_TYPES.map(cccDef),
+  {
+    key: 'AS3008.GROUPING',
+    standardId: 'AS3008_1_1',
+    source: 'Grouping derating factors (e.g. Tables 22–26)',
+    title: 'Grouping factors',
+    description: 'Derating factor by arrangement (row) and number of circuits grouped (column). The last column applies to that number or more.',
+    columns: groupingCols,
+    templateRows: GROUPING_ARRANGEMENTS.map((a) => ({ arrangement: a.id, ...Object.fromEntries(Array.from({ length: GROUPING_MAX_COLS }, (_, i) => [`n${i + 1}`, null])) })),
+    usedBy: ['calc.ccc'],
+    dependsOn: ['edition'],
+  },
+  ambientDef('air'),
+  ambientDef('ground'),
+  {
+    key: 'AS3008.INSULATION',
+    standardId: 'AS3008_1_1',
+    source: 'Thermal insulation rating factors (Clause 3.5 and notes)',
+    title: 'Thermal insulation factors',
+    description: 'Rating factor for cables in contact with building thermal insulation.',
+    columns: [
+      { id: 'condition', label: 'Condition', type: 'string', key: true },
+      { id: 'factor', label: 'Factor', type: 'number' },
+      { id: 'note', label: 'Note', type: 'string' },
+    ],
+    templateRows: [
+      { condition: 'partial', factor: null, note: null },
+      { condition: 'complete', factor: null, note: null },
+    ],
+    usedBy: ['calc.ccc'],
+    dependsOn: ['edition'],
+  },
+  ...CABLE_TYPES.map(vcDef),
+  {
+    key: 'AS3008.R',
+    standardId: 'AS3008_1_1',
+    source: 'Conductor a.c. resistance and reactance tables (e.g. Tables 34–35)',
+    title: 'Conductor resistance and reactance (copper)',
+    description: 'Used by the formula method. If blank, the app uses resistance derived from copper resistivity (marked as derived).',
+    columns: [
+      { id: 'size_mm2', label: 'Size', type: 'number', unit: 'mm²', key: true },
+      { id: 'r_75', label: 'R at 75 °C', type: 'number', unit: 'mΩ/m' },
+      { id: 'r_90', label: 'R at 90 °C', type: 'number', unit: 'mΩ/m' },
+      { id: 'x', label: 'Reactance X', type: 'number', unit: 'mΩ/m' },
+    ],
+    templateRows: [1, 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120].map((s) => ({ size_mm2: s, r_75: null, r_90: null, x: null })),
+    usedBy: ['calc.vd'],
+    dependsOn: ['edition'],
+    optional: true,
+  },
+  {
+    key: 'VIC.RULES',
+    standardId: 'VIC_SIR',
+    source: 'Victorian Service & Installation Rules',
+    title: 'Victoria – supply rules (all distributors)',
+    description: 'State-wide values. A distributor table overrides any value it fills in.',
+    columns: rulesColumns,
+    templateRows: rulesTemplate(SUPPLY_RULES),
+    usedBy: ['calc.md', 'calc.mains'],
+    dependsOn: ['edition', 'distributor'],
+  },
+  ...DNSP_NAMES_LIST.map(({ id: d }): TableDef =>
+    ({
+      key: `VIC.DNSP.${d}`,
+      standardId: 'DNSP',
+      source: 'Distributor technical requirements / SIR distributor-specific sections',
+      title: `Distributor overrides – ${DNSP_NAMES[d]}`,
+      description: 'Fill in only values that differ from, or are not given in, the state-wide rules.',
+      columns: rulesColumns,
+      templateRows: rulesTemplate(SUPPLY_RULES),
+      usedBy: ['calc.md', 'calc.mains'],
+      dependsOn: ['distributor'],
+      optional: true,
+    }),
+  ),
+];
+
+export function tableDef(key: string): TableDef | undefined {
+  return TABLE_DEFS.find((t) => t.key === key);
+}

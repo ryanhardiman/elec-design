@@ -1,0 +1,7 @@
+node_modules
+dist
+dev-dist
+*.local
+# Standards table values pasted from a licensed copy – never publish
+src/data/private/*.json
+!src/data/private/README.md

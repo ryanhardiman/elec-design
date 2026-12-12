@@ -1,0 +1,203 @@
+// Project (design) data model. Pure data – stored by the UI, read by the engine.
+import type { InsulationCondition } from '../data/catalogue';
+import type { DataMode } from '../data/resolve';
+import type { ProjectPatch } from './types';
+
+export type Phase = 'L1' | 'L2' | 'L3';
+export type LoadPhase = Phase | '3P';
+
+export const LOAD_KINDS = [
+  { id: 'lighting', name: 'Lighting points', points: true },
+  { id: 'socket10', name: '10 A socket-outlet points', points: true },
+  { id: 'socket15', name: '15 A socket outlet', points: false, ratingA: 15 },
+  { id: 'socket20', name: '20 A socket outlet', points: false, ratingA: 20 },
+  { id: 'oven', name: 'Oven', points: false },
+  { id: 'cooktop', name: 'Cooktop', points: false },
+  { id: 'range', name: 'Range (combined)', points: false },
+  { id: 'hws_storage', name: 'Storage water heater', points: false },
+  { id: 'hws_heatpump', name: 'Heat pump water heater', points: false },
+  { id: 'hws_instant', name: 'Instantaneous water heater', points: false },
+  { id: 'ac', name: 'Air conditioning', points: false },
+  { id: 'heating', name: 'Fixed space heating', points: false },
+  { id: 'pool', name: 'Pool pump / heater', points: false },
+  { id: 'spa', name: 'Spa pump / heater', points: false },
+  { id: 'ev', name: 'EV charger', points: false },
+  { id: 'battery_charge', name: 'Battery charging from grid', points: false },
+  { id: 'other_fixed', name: 'Other fixed appliance', points: false },
+] as const;
+export type LoadKind = (typeof LOAD_KINDS)[number]['id'];
+
+export function loadKind(id: LoadKind) {
+  return LOAD_KINDS.find((k) => k.id === id)!;
+}
+
+export interface Room {
+  id: string;
+  name: string;
+}
+
+export interface Load {
+  id: string;
+  roomId?: string;
+  kind: LoadKind;
+  description: string;
+  /** Number of points (lighting/sockets) or number of identical appliances. */
+  quantity: number;
+  /** Per appliance. Current is derived from power if currentA is not given. */
+  powerW?: number;
+  currentA?: number;
+  phase: LoadPhase;
+  circuitId?: string;
+  /** EV with commissioned dynamic load management: demand allowance used instead of full rating. */
+  dlmAllowanceA?: number;
+  controlledLoad?: boolean;
+}
+
+export interface CableSpec {
+  typeId: string;
+  sizeMm2: number;
+}
+
+export interface Route {
+  lengthM: number;
+  method: string;
+  ambientC: number;
+  grouping: { arrangement: string; circuits: number };
+  insulation: InsulationCondition;
+}
+
+export interface Board {
+  id: string;
+  name: string;
+  location: string;
+}
+
+export interface Section {
+  id: string;
+  kind: 'consumer_mains' | 'submain';
+  name: string;
+  fromBoardId?: string; // submains only
+  toBoardId: string;
+  cable: CableSpec;
+  route: Route;
+  /** Protective device at the origin (submains). Consumer mains are usually protected by the DNSP service fuse. */
+  deviceRatingA?: number;
+  designCurrentOverrideA?: number;
+}
+
+export interface Circuit {
+  id: string;
+  boardId: string;
+  number: string;
+  description: string;
+  device: { type: 'MCB' | 'RCBO' | 'fuse'; curve: 'B' | 'C' | 'D'; ratingA: number };
+  cable: CableSpec;
+  route: Route;
+  phase: Phase;
+  designCurrentOverrideA?: number;
+  loadModel?: 'end' | 'distributed';
+}
+
+export interface Project {
+  id: string;
+  schemaVersion: 1;
+  name: string;
+  client: { name: string; contact?: string };
+  site: { address: string; suburb: string; postcode: string; state: 'VIC' };
+  distributorId: string;
+  supply: {
+    phases: 1 | 3;
+    service: 'overhead' | 'underground';
+    pointOfSupply: 'attachment' | 'pit' | 'pole' | 'other';
+    msbLocation: string;
+  };
+  editions: Record<string, string>;
+  dataMode: DataMode;
+  rooms: Room[];
+  loads: Load[];
+  boards: Board[];
+  sections: Section[];
+  circuits: Circuit[];
+  settings: {
+    vdSplit: { mains: number; submains: number; final: number };
+    socketLoadModel: 'end' | 'distributed';
+    vdMethod: 'table' | 'formula';
+  };
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function newId(prefix = 'id'): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export const DEFAULT_ROUTE: Route = {
+  lengthM: 10,
+  method: 'unenclosed_touching',
+  ambientC: 40,
+  grouping: { arrangement: 'bunched', circuits: 1 },
+  insulation: 'none',
+};
+
+export function newProject(partial: Partial<Project> = {}): Project {
+  const now = new Date().toISOString();
+  const msb: Board = { id: 'msb', name: 'MSB', location: 'Meter panel / main switchboard, external wall' };
+  return {
+    id: newId('prj'),
+    schemaVersion: 1,
+    name: 'New project',
+    client: { name: '' },
+    site: { address: '', suburb: '', postcode: '', state: 'VIC' },
+    distributorId: 'powercor',
+    supply: { phases: 1, service: 'overhead', pointOfSupply: 'attachment', msbLocation: 'external_wall_meter_panel' },
+    editions: {},
+    dataMode: 'licensed',
+    rooms: [],
+    loads: [],
+    boards: [msb],
+    sections: [
+      {
+        id: 'cm',
+        kind: 'consumer_mains',
+        name: 'Consumer mains',
+        toBoardId: 'msb',
+        cable: { typeId: '1C_X90', sizeMm2: 16 },
+        route: { lengthM: 4, method: 'enclosed_air', ambientC: 40, grouping: { arrangement: 'bunched', circuits: 1 }, insulation: 'none' },
+      },
+    ],
+    circuits: [],
+    settings: { vdSplit: { mains: 1, submains: 1.5, final: 2.5 }, socketLoadModel: 'end', vdMethod: 'table' },
+    notes: '',
+    createdAt: now,
+    updatedAt: now,
+    ...partial,
+  };
+}
+
+/** Apply a suggested fix. Returns a new project. */
+export function applyPatch(p: Project, patch: ProjectPatch): Project {
+  const next: Project = structuredClone(p);
+  const list =
+    patch.target === 'circuit' ? next.circuits : patch.target === 'section' ? next.sections : patch.target === 'load' ? next.loads : null;
+  const obj: Record<string, unknown> | undefined = list
+    ? (list.find((x) => x.id === patch.id) as unknown as Record<string, unknown> | undefined)
+    : (next as unknown as Record<string, unknown>);
+  if (!obj) return p;
+  for (const [path, value] of Object.entries(patch.changes)) {
+    const parts = path.split('.');
+    let o = obj;
+    for (const k of parts.slice(0, -1)) o = (o[k] ??= {}) as Record<string, unknown>;
+    o[parts[parts.length - 1]] = value;
+  }
+  next.updatedAt = new Date().toISOString();
+  return next;
+}
+
+/** Current of one appliance (A), from currentA or power. */
+export function applianceCurrent(l: Load, u = 230): number {
+  const k = loadKind(l.kind) as { ratingA?: number };
+  if (l.currentA != null) return l.currentA;
+  if (l.powerW != null) return l.phase === '3P' ? l.powerW / (Math.sqrt(3) * 400) : l.powerW / u;
+  return k.ratingA ?? 0;
+}

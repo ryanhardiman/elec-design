@@ -1,0 +1,360 @@
+// Runs the design steps in order, each result feeding the next.
+import { cableType } from '../data/catalogue';
+import type { DataProvider } from '../data/resolve';
+import { Builder, fmt, round } from './builder';
+import { CCC_REFS, computeIz, smallestSize } from './calcs/ccc';
+import type { CccInput } from './calcs/ccc';
+import { runMaxDemand } from './calcs/md';
+import type { MdOutput } from './calcs/md';
+import { VD_REFS, computeVd } from './calcs/vd';
+import type { VdInput } from './calcs/vd';
+import type { Circuit, Load, Project, Section } from './project';
+import { applianceCurrent, loadKind } from './project';
+import { EDITION_NOTE, MissingData } from './types';
+import type { CalcContext, CalcResult, Fix } from './types';
+
+export interface StepItem {
+  id: string;
+  label: string;
+  result: CalcResult;
+}
+
+export interface DesignStep {
+  n: number;
+  id: string;
+  title: string;
+  calcRef: string;
+  available: boolean;
+  items: StepItem[];
+}
+
+export interface DesignResult {
+  steps: DesignStep[];
+  summary: {
+    fails: number;
+    warns: number;
+    incomplete: number;
+    unverifiedLookups: number;
+    trainingData: boolean;
+    maxDemandA: number | null;
+  };
+  /** Design current and VD totals per circuit, for the schedule. */
+  circuits: Record<string, { designA: number | null; izA: number | null; vdV: number | null; runningPct: number | null }>;
+}
+
+export const STEP_DEFS = [
+  { n: 1, id: 'md', title: 'Maximum demand', calcRef: 'calc.md', available: true },
+  { n: 2, id: 'mains', title: 'Consumer mains and submains', calcRef: 'calc.mains', available: true },
+  { n: 3, id: 'protection', title: 'Main switch and protective devices', calcRef: 'calc.protection', available: false },
+  { n: 4, id: 'cables', title: 'Final subcircuit cable sizing', calcRef: 'calc.ccc', available: true },
+  { n: 5, id: 'vd', title: 'Voltage drop and running totals', calcRef: 'calc.vd', available: true },
+  { n: 6, id: 'efli', title: 'Earth fault loop impedance', calcRef: 'calc.efli', available: false },
+  { n: 7, id: 'pfc', title: 'Prospective fault current', calcRef: 'calc.pfc', available: false },
+  { n: 8, id: 'earthing', title: 'Earthing and bonding', calcRef: 'calc.earthing', available: false },
+  { n: 9, id: 'rcd', title: 'RCD allocation', calcRef: 'calc.rcd', available: false },
+  { n: 10, id: 'conduit', title: 'Conduit fill', calcRef: 'calc.conduit', available: false },
+  { n: 11, id: 'ncc', title: 'NCC lighting power density', calcRef: 'calc.ncc-lighting', available: false },
+  { n: 12, id: 'pv', title: 'Solar PV and battery', calcRef: 'calc.pv', available: false },
+  { n: 13, id: 'phase', title: 'Phase balancing (three phase)', calcRef: 'calc.phase-balance', available: false },
+] as const;
+
+export function contextFor(project: Project, data: DataProvider): CalcContext {
+  return { data, state: project.site.state, distributorId: project.distributorId };
+}
+
+/** Loads supplied by a board, including boards fed from it. */
+export function loadsDownstream(p: Project, boardId: string, seen = new Set<string>()): Load[] {
+  if (seen.has(boardId)) return [];
+  seen.add(boardId);
+  const circuitIds = new Set(p.circuits.filter((c) => c.boardId === boardId).map((c) => c.id));
+  const own = p.loads.filter((l) => l.circuitId && circuitIds.has(l.circuitId));
+  const sub = p.sections.filter((s) => s.kind === 'submain' && s.fromBoardId === boardId).flatMap((s) => loadsDownstream(p, s.toBoardId, seen));
+  return [...own, ...sub];
+}
+
+/** Sections from the point of supply down to a board, in order. */
+export function pathToBoard(p: Project, boardId: string): Section[] {
+  const path: Section[] = [];
+  let current: string | undefined = boardId;
+  const guard = new Set<string>();
+  while (current && !guard.has(current)) {
+    guard.add(current);
+    const feeder: Section | undefined = p.sections.find((s) => s.toBoardId === current);
+    if (!feeder) break;
+    path.unshift(feeder);
+    current = feeder.kind === 'submain' ? feeder.fromBoardId : undefined;
+  }
+  return path;
+}
+
+export function circuitDesignCurrent(p: Project, c: Circuit): { a: number; why: string } {
+  if (c.designCurrentOverrideA != null) return { a: c.designCurrentOverrideA, why: 'entered by designer' };
+  const loads = p.loads.filter((l) => l.circuitId === c.id);
+  if (!loads.length) return { a: c.device.ratingA, why: 'no loads assigned – taken as device rating' };
+  if (loads.some((l) => loadKind(l.kind).points)) return { a: c.device.ratingA, why: 'lighting/socket-outlet circuit – taken as device rating (conservative)' };
+  const a = loads.reduce((s, l) => s + applianceCurrent(l) * l.quantity, 0);
+  return { a, why: `sum of appliance full-load currents (${loads.map((l) => fmt(applianceCurrent(l) * l.quantity)).join(' + ')})` };
+}
+
+function isSocketCircuit(p: Project, c: Circuit): boolean {
+  return p.loads.some((l) => l.circuitId === c.id && (l.kind === 'socket10' || l.kind === 'socket15' || l.kind === 'socket20'));
+}
+
+function cccInput(x: { cable: { typeId: string; sizeMm2: number }; route: Circuit['route'] }): CccInput {
+  return { cableTypeId: x.cable.typeId, sizeMm2: x.cable.sizeMm2, method: x.route.method, ambientC: x.route.ambientC, grouping: x.route.grouping, insulation: x.route.insulation };
+}
+
+// ---------------- Step 2: mains & submains ----------------
+
+function sectionCapacity(ctx: CalcContext, s: Section, designA: number | null, mdWorking: string): CalcResult {
+  const b = new Builder(ctx, 'calc.mains', s.name, [
+    ...CCC_REFS,
+    { standard: 'AS/NZS 3000', ref: 'Clause 2.2.2 and consumer mains / submains requirements of Section 3', note: EDITION_NOTE },
+    { standard: 'Victorian SIR', ref: 'Consumer mains minimum size and type (distributor dependent)' },
+  ]);
+  try {
+    if (designA == null) throw new MissingData('calc.md', 'maximum demand could not be calculated');
+    b.line({ label: 'Design current I_B', substitution: mdWorking, value: round(designA), unit: 'A' });
+    const out = computeIz(b, cccInput(s));
+    let ok = out.izA >= designA;
+    b.line({ label: 'Capacity check', substitution: `I_z ${fmt(out.izA)} A ${ok ? '≥' : '<'} I_B ${fmt(designA)} A`, value: ok ? 'PASS' : 'FAIL' });
+    const fixes: Fix[] = [];
+    let required = designA;
+    if (s.deviceRatingA != null) {
+      const coordOk = designA <= s.deviceRatingA && s.deviceRatingA <= out.izA;
+      required = Math.max(designA, s.deviceRatingA);
+      b.line({ label: 'Coordination with protective device', formula: 'I_B ≤ I_N ≤ I_z', substitution: `${fmt(designA)} ≤ ${s.deviceRatingA} ≤ ${fmt(out.izA)}`, value: coordOk ? 'PASS' : 'FAIL' });
+      if (!coordOk) ok = false;
+      if (designA > s.deviceRatingA) b.flag({ severity: 'fail', code: 'device-below-design', message: `Protective device ${s.deviceRatingA} A is below the design current ${fmt(designA)} A.` });
+    }
+    if (!ok) {
+      const up = smallestSize(ctx, cccInput(s), required, s.cable.sizeMm2);
+      if (up) fixes.push({ label: `Upsize to ${up.sizeMm2} mm² (I_z ${fmt(up.izA)} A)`, patch: { target: 'section', id: s.id, changes: { 'cable.sizeMm2': up.sizeMm2 } } });
+      b.flag({ severity: 'fail', code: 'section-capacity', message: `${s.name}: I_z ${fmt(out.izA)} A is below the required ${fmt(required)} A.`, fixes });
+    }
+    if (s.kind === 'consumer_mains') {
+      const minSize = b.rule('cm_min_size_mm2', 'consumer mains minimum size');
+      if (minSize == null) b.flag({ severity: 'warn', code: 'no-cm-min', message: 'Distributor minimum consumer mains size not entered – check the SIR.' });
+      else if (s.cable.sizeMm2 < minSize) {
+        ok = false;
+        b.flag({ severity: 'fail', code: 'cm-below-min', message: `Consumer mains ${s.cable.sizeMm2} mm² is below the distributor minimum ${minSize} mm².`, fixes: [{ label: `Use ${minSize} mm²`, patch: { target: 'section', id: s.id, changes: { 'cable.sizeMm2': minSize } } }] });
+      } else b.line({ label: 'Distributor minimum size', substitution: `${s.cable.sizeMm2} mm² ≥ ${minSize} mm²`, value: 'PASS' });
+      b.flag({ severity: 'info', code: 'cm-protection', message: 'Consumer mains are normally protected by the distributor’s service fuse – confirm its rating and that the mains are rated to suit (SIR).' });
+    }
+    return b.result(ok, { designA, izA: out.izA });
+  } catch (e) {
+    if (e instanceof MissingData) return b.missing(e, { designA, izA: null });
+    throw e;
+  }
+}
+
+// ---------------- Step 4: final subcircuits ----------------
+
+function circuitCable(ctx: CalcContext, p: Project, c: Circuit): { result: CalcResult; designA: number; izA: number | null } {
+  const b = new Builder(ctx, 'calc.ccc', `${c.number} ${c.description}`, [
+    ...CCC_REFS,
+    { standard: 'AS/NZS 3000', ref: 'Clause 2.5 – coordination I_B ≤ I_N ≤ I_z and I₂ ≤ 1.45 I_z', note: EDITION_NOTE },
+  ]);
+  const d = circuitDesignCurrent(p, c);
+  try {
+    b.line({ label: 'Design current I_B', substitution: d.why, value: round(d.a), unit: 'A' });
+    b.line({ label: 'Protective device I_N', substitution: `${c.device.type} curve ${c.device.curve}`, value: c.device.ratingA, unit: 'A' });
+    const out = computeIz(b, cccInput(c));
+    const okB = d.a <= c.device.ratingA;
+    const okZ = c.device.ratingA <= out.izA;
+    b.line({ label: 'Coordination', formula: 'I_B ≤ I_N ≤ I_z', substitution: `${fmt(d.a)} ≤ ${c.device.ratingA} ≤ ${fmt(out.izA)}`, value: okB && okZ ? 'PASS' : 'FAIL' });
+    if (c.device.type !== 'fuse') b.line({ label: 'I₂ ≤ 1.45 I_z', note: 'For circuit breakers I₂ = 1.45 I_N, so this is met when I_N ≤ I_z.' });
+    if (!okB) {
+      b.flag({ severity: 'fail', code: 'device-below-design', message: `Device ${c.device.ratingA} A is below the design current ${fmt(d.a)} A.`, why: 'The circuit breaker would trip under normal load.', fixes: [{ label: 'Increase the device rating (and re-check the cable)' }, { label: 'Split the load over two circuits' }] });
+    }
+    if (!okZ) {
+      const fixes: Fix[] = [];
+      if (c.route.insulation !== 'none') {
+        const iz = smallestSize(ctx, { ...cccInput(c), insulation: 'none' }, c.device.ratingA, c.cable.sizeMm2);
+        if (iz && iz.sizeMm2 === c.cable.sizeMm2) fixes.push({ label: `Reroute clear of thermal insulation (I_z ${fmt(iz.izA)} A)`, patch: { target: 'circuit', id: c.id, changes: { 'route.insulation': 'none' } } });
+      }
+      const up = smallestSize(ctx, cccInput(c), c.device.ratingA, c.cable.sizeMm2);
+      if (up) fixes.push({ label: `Upsize to ${up.sizeMm2} mm² (I_z ${fmt(up.izA)} A)`, patch: { target: 'circuit', id: c.id, changes: { 'cable.sizeMm2': up.sizeMm2 } } });
+      if (c.route.grouping.circuits > 1) fixes.push({ label: 'Separate from the grouped circuits' });
+      b.flag({ severity: 'fail', code: 'iz-below-in', message: `Cable capacity ${fmt(out.izA)} A is below the device rating ${c.device.ratingA} A.`, why: 'The cable is not protected against overload.', fixes });
+    }
+    return { result: b.result(okB && okZ, { designA: d.a, izA: out.izA }), designA: d.a, izA: out.izA };
+  } catch (e) {
+    if (e instanceof MissingData) return { result: b.missing(e, { designA: d.a, izA: null }), designA: d.a, izA: null };
+    throw e;
+  }
+}
+
+// ---------------- Step 5: voltage drop ----------------
+
+function vdQuiet(ctx: CalcContext, input: VdInput): number | null {
+  const b = new Builder(ctx, 'calc.vd', '');
+  try {
+    return computeVd(b, input).vdV;
+  } catch {
+    return null;
+  }
+}
+
+export function runDesign(project: Project, data: DataProvider): DesignResult {
+  const ctx = contextFor(project, data);
+  const phases = project.supply.phases;
+  const steps: DesignStep[] = STEP_DEFS.map((s) => ({ ...s, items: [] }));
+  const step = (id: string) => steps.find((s) => s.id === id)!;
+  const circuitsOut: DesignResult['circuits'] = {};
+
+  // Step 1
+  const md = runMaxDemand(ctx, { loads: project.loads, supplyPhases: phases, scope: 'whole installation' });
+  step('md').items.push({ id: 'md', label: 'Whole installation', result: md });
+  const mdA = (md.outputs as MdOutput).maxDemandA;
+
+  // Step 2
+  const sectionDesign: Record<string, number | null> = {};
+  for (const s of project.sections) {
+    let designA: number | null;
+    let why: string;
+    if (s.designCurrentOverrideA != null) {
+      designA = s.designCurrentOverrideA;
+      why = 'entered by designer';
+    } else if (s.kind === 'consumer_mains') {
+      designA = mdA;
+      why = `maximum demand (step 1)${phases === 3 ? ', heaviest phase' : ''}`;
+    } else {
+      const sub = runMaxDemand(ctx, { loads: loadsDownstream(project, s.toBoardId), supplyPhases: phases, scope: s.name, checkSupplyLimit: false });
+      step('mains').items.push({ id: `${s.id}-md`, label: `${s.name} – maximum demand of loads supplied`, result: sub });
+      designA = (sub.outputs as MdOutput).maxDemandA;
+      why = 'maximum demand of loads on the sub-board (Table C1 applied to those loads)';
+    }
+    sectionDesign[s.id] = designA;
+    step('mains').items.push({ id: s.id, label: s.name, result: sectionCapacity(ctx, s, designA, why) });
+  }
+
+  // Step 4
+  const circuitDesign: Record<string, number> = {};
+  for (const c of project.circuits) {
+    const r = circuitCable(ctx, project, c);
+    circuitDesign[c.id] = r.designA;
+    circuitsOut[c.id] = { designA: r.designA, izA: r.izA, vdV: null, runningPct: null };
+    step('cables').items.push({ id: c.id, label: `${c.number} ${c.description}`, result: r.result });
+  }
+
+  // Step 5
+  const limitB = new Builder(ctx, 'calc.vd', '');
+  const limitPct = limitB.tryValue('AS3000.RULES', (r) => r.rule === 'vd_limit_pct', 'value', 'voltage drop limit');
+  const uNom = phases === 3 ? 400 : 230;
+  const sectionVd: Record<string, number | null> = {};
+  const split = project.settings.vdSplit;
+  const method = project.settings.vdMethod;
+
+  const vdItem = (
+    label: string,
+    input: VdInput,
+    upstream: { name: string; v: number | null }[],
+    sharePct: number,
+    patchTarget: { target: 'circuit' | 'section'; id: string; cable: { typeId: string; sizeMm2: number } },
+  ): { result: CalcResult; vd: number | null; totalPct: number | null } => {
+    const b = new Builder(ctx, 'calc.vd', label, VD_REFS);
+    try {
+      if (limitPct == null) throw new MissingData('AS3000.RULES', 'voltage drop limit (AS3000.RULES vd_limit_pct) has not been entered');
+      b.record('AS3000.RULES', 'voltage drop limit', limitPct);
+      b.line({ label: 'Current used', substitution: `${fmt(input.currentA)} A`, value: round(input.currentA), unit: 'A' });
+      const out = computeVd(b, input);
+      if (upstream.some((u) => u.v == null)) throw new MissingData('calc.vd', 'an upstream section voltage drop could not be calculated');
+      const up = upstream.reduce((s, u) => s + (u.v ?? 0), 0);
+      const total = up + out.vdV!;
+      const totalPct = (100 * total) / uNom;
+      b.line({
+        label: 'Running total from point of supply',
+        formula: 'V_d,total = Σ V_d(upstream) + V_d(this section)',
+        substitution: [...upstream.map((u) => `${fmt(u.v!)} (${u.name})`), fmt(out.vdV!)].join(' + '),
+        value: round(total),
+        unit: 'V',
+      });
+      const okTotal = totalPct <= limitPct;
+      b.line({ label: 'Total check', substitution: `${fmt(totalPct)} % ${okTotal ? '≤' : '>'} ${limitPct} % (${fmt((limitPct / 100) * uNom)} V)`, value: okTotal ? 'PASS' : 'FAIL' });
+      const okShare = out.vdPct! <= sharePct;
+      b.line({ label: 'Share of the budget', substitution: `${fmt(out.vdPct!)} % ${okShare ? '≤' : '>'} ${sharePct} % allocated to this section`, value: okShare ? 'OK' : 'OVER' });
+
+      const allowV = Math.max(0, (sharePct / 100) * uNom);
+      const fixes: Fix[] = [];
+      if (!okShare || !okTotal) {
+        const ct = cableType(input.cableTypeId);
+        const target = okTotal ? allowV : Math.min(allowV, (limitPct / 100) * uNom - up);
+        for (const s of ct?.sizes ?? []) {
+          if (s <= input.sizeMm2) continue;
+          const v = vdQuiet(ctx, { ...input, sizeMm2: s });
+          if (v != null && v <= target) {
+            fixes.push({ label: `Upsize to ${s} mm² (V_d ${fmt(v)} V)`, patch: { target: patchTarget.target, id: patchTarget.id, changes: { 'cable.sizeMm2': s } } });
+            break;
+          }
+        }
+        const vcEff = (out.vdV! * 1000) / (input.currentA * out.effectiveLengthM);
+        const lmax = (1000 * target) / (vcEff * input.currentA) * (input.loadModel === 'distributed' ? 2 : 1);
+        fixes.push({ label: `Keep the route length ≤ ${fmt(lmax, 1)} m` });
+        if (patchTarget.target === 'circuit') fixes.push({ label: 'Split the circuit' });
+      }
+      if (!okTotal) {
+        b.flag({ severity: 'fail', code: 'vd-total', message: `Total voltage drop ${fmt(totalPct)} % exceeds the ${limitPct} % limit.`, why: 'Voltage at the point of use would be too low.', fixes });
+      } else if (!okShare) {
+        b.flag({ severity: 'warn', code: 'vd-share', message: `${label} uses ${fmt(out.vdPct!)} %, more than its ${sharePct} % share. The ${limitPct} % total is still met (${fmt(totalPct)} %).`, fixes: [{ label: 'Accept – total is within the limit' }, ...fixes] });
+      }
+      return { result: b.result(okTotal, { vdV: out.vdV, totalV: total, totalPct }), vd: out.vdV, totalPct };
+    } catch (e) {
+      if (e instanceof MissingData) return { result: b.missing(e, {}), vd: null, totalPct: null };
+      throw e;
+    }
+  };
+
+  // Sections in path order (consumer mains first)
+  const orderedSections = [...project.sections].sort((a, b) => pathToBoard(project, a.toBoardId).length - pathToBoard(project, b.toBoardId).length);
+  for (const s of orderedSections) {
+    const designA = sectionDesign[s.id];
+    const upstream = pathToBoard(project, s.toBoardId)
+      .filter((x) => x.id !== s.id)
+      .map((x) => ({ name: x.name, v: sectionVd[x.id] ?? null }));
+    if (designA == null) {
+      sectionVd[s.id] = null;
+      const b = new Builder(ctx, 'calc.vd', s.name, VD_REFS);
+      step('vd').items.push({ id: s.id, label: s.name, result: b.missing(new MissingData('calc.md', 'design current not available (see step 1/2)'), {}) });
+      continue;
+    }
+    const r = vdItem(
+      s.name,
+      { cableTypeId: s.cable.typeId, sizeMm2: s.cable.sizeMm2, currentA: designA, lengthM: s.route.lengthM, phases, method },
+      upstream,
+      s.kind === 'consumer_mains' ? split.mains : split.submains,
+      { target: 'section', id: s.id, cable: s.cable },
+    );
+    sectionVd[s.id] = r.vd;
+    step('vd').items.push({ id: s.id, label: s.name, result: r.result });
+  }
+  for (const c of project.circuits) {
+    const upstream = pathToBoard(project, c.boardId).map((x) => ({ name: x.name, v: sectionVd[x.id] ?? null }));
+    const loadModel = isSocketCircuit(project, c) ? (c.loadModel ?? project.settings.socketLoadModel) : 'end';
+    const r = vdItem(
+      `${c.number} ${c.description}`,
+      { cableTypeId: c.cable.typeId, sizeMm2: c.cable.sizeMm2, currentA: circuitDesign[c.id], lengthM: c.route.lengthM, phases: 1, method, loadModel },
+      upstream,
+      split.final,
+      { target: 'circuit', id: c.id, cable: c.cable },
+    );
+    circuitsOut[c.id] = { ...circuitsOut[c.id], vdV: r.vd, runningPct: r.totalPct };
+    step('vd').items.push({ id: c.id, label: `${c.number} ${c.description}`, result: r.result });
+  }
+
+  // Summary
+  const all = steps.flatMap((s) => s.items.map((i) => i.result));
+  const flags = all.flatMap((r) => r.flags);
+  return {
+    steps,
+    circuits: circuitsOut,
+    summary: {
+      fails: flags.filter((f) => f.severity === 'fail' && f.code !== 'missing-data').length,
+      warns: flags.filter((f) => f.severity === 'warn').length,
+      incomplete: all.filter((r) => r.ok === null).length,
+      unverifiedLookups: all.flatMap((r) => r.lookups).filter((l) => l.status !== 'verified').length,
+      trainingData: data.mode === 'training',
+      maxDemandA: mdA,
+    },
+  };
+}
