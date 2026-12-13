@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { Section } from '../../../engine/project';
+import type { Rcd, Section } from '../../../engine/project';
+import { RCD_TYPES } from '../../../data/catalogue';
 import { DEFAULT_ROUTE, newId } from '../../../engine/project';
 import { CableEditor, RouteEditor } from '../../components/CableRoute';
 import { ResultView } from '../../components/ResultView';
-import { Button, Card, Field, NumberInput, TextInput } from '../../components/ui';
+import { Button, Card, Field, NumberInput, Select, TextInput } from '../../components/ui';
 import type { ProjectProps } from './ProjectLayout';
 
 export function Boards({ project: p, update, design, applyFix }: ProjectProps) {
@@ -31,6 +32,8 @@ export function Boards({ project: p, update, design, applyFix }: ProjectProps) {
   const ms = p.mainSwitch ?? { ratingA: 100, shortCircuitkA: 6 };
   const earthing = p.earthing ?? { bondedParts: [] };
   const [part, setPart] = useState('');
+  const rcds = p.rcds ?? [];
+  const setRcd = (r: Rcd) => update({ ...p, rcds: rcds.map((x) => (x.id === r.id ? r : x)) });
 
   return (
     <div className="space-y-4">
@@ -97,6 +100,42 @@ export function Boards({ project: p, update, design, applyFix }: ProjectProps) {
         <div className="mt-3 space-y-2">
           {stepItems('protection').map((i) => (
             <ResultView key={i.id} result={i.result} title={`Step 3 – ${i.label}`} onFix={applyFix} />
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Shared RCDs" actions={<Button small onClick={() => update({ ...p, rcds: [...rcds, { id: newId('rcd'), boardId: 'msb', name: `RCD${rcds.length + 1}`, ratingA: 40, idnmA: 30, type: 'A' }] })}>Add RCD</Button>}>
+        <p className="mb-2 text-xs text-slate-600">Only needed for MCB circuits. RCBO circuits carry their own RCD. Assign MCB circuits to an RCD on the Circuits tab.</p>
+        <ul className="space-y-2">
+          {rcds.map((r) => (
+            <li key={r.id} className="grid grid-cols-2 items-end gap-2 rounded border border-slate-100 p-2 sm:grid-cols-6">
+              <Field label="Name">
+                <TextInput value={r.name} onChange={(v) => setRcd({ ...r, name: v })} />
+              </Field>
+              <Field label="Board">
+                <Select value={r.boardId} onChange={(v) => setRcd({ ...r, boardId: v })} options={p.boards.map((b) => ({ value: b.id, label: b.name }))} />
+              </Field>
+              <Field label="Rating (A)">
+                <NumberInput value={r.ratingA} onChange={(v) => setRcd({ ...r, ratingA: v ?? 0 })} />
+              </Field>
+              <Field label="I_Δn (mA)">
+                <NumberInput value={r.idnmA} onChange={(v) => setRcd({ ...r, idnmA: v ?? 0 })} />
+              </Field>
+              <Field label="Type">
+                <Select value={r.type} onChange={(v) => setRcd({ ...r, type: v })} options={RCD_TYPES.map((t) => ({ value: t, label: `Type ${t}` }))} />
+              </Field>
+              <div className="flex items-center gap-2 pb-1 text-xs text-slate-500">
+                {p.circuits.filter((c) => c.rcdId === r.id && c.device.type !== 'RCBO').length} circuits
+                <Button small kind="danger" onClick={() => update({ ...p, rcds: rcds.filter((x) => x.id !== r.id), circuits: p.circuits.map((c) => (c.rcdId === r.id ? { ...c, rcdId: undefined } : c)) })}>
+                  Remove
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 space-y-2">
+          {stepItems('rcd').map((i) => (
+            <ResultView key={i.id} result={i.result} title={`Step 9 – ${i.label}`} onFix={applyFix} />
           ))}
         </div>
       </Card>

@@ -14,11 +14,17 @@ import { runPfc } from './calcs/pfc';
 import { runBonding, runEarthing } from './calcs/earthing';
 import type { EarthItem } from './calcs/earthing';
 import { runMainSwitch } from './calcs/protection';
+import { runRcd } from './calcs/rcd';
+import type { RcdOutput } from './calcs/rcd';
+import { runConduit } from './calcs/conduit';
+import type { ConduitCable } from './calcs/conduit';
+import { runNccLighting } from './calcs/ncc';
+import type { RcdCategory } from '../data/catalogue';
 import type { VdInput } from './calcs/vd';
 import type { Circuit, Load, Project, Section } from './project';
 import { applianceCurrent, loadKind } from './project';
 import { EDITION_NOTE, MissingData } from './types';
-import type { CalcContext, CalcResult, Fix } from './types';
+import type { CalcContext, CalcResult, Fix, Flag } from './types';
 
 export interface StepItem {
   id: string;
@@ -46,7 +52,7 @@ export interface DesignResult {
     maxDemandA: number | null;
   };
   /** Design current and VD totals per circuit, for the schedule. */
-  circuits: Record<string, { designA: number | null; izA: number | null; vdV: number | null; runningPct: number | null; zsOhm?: number | null; zsMaxOhm?: number | null; earthMm2?: number | null }>;
+  circuits: Record<string, { designA: number | null; izA: number | null; vdV: number | null; runningPct: number | null; zsOhm?: number | null; zsMaxOhm?: number | null; earthMm2?: number | null; rcd?: string }>;
   /** Prospective fault current at each board, A. */
   boards: Record<string, { ipfA: number | null }>;
 }
@@ -60,9 +66,9 @@ export const STEP_DEFS = [
   { n: 6, id: 'efli', title: 'Earth fault loop impedance', calcRef: 'calc.efli', available: true },
   { n: 7, id: 'pfc', title: 'Prospective fault current', calcRef: 'calc.pfc', available: true },
   { n: 8, id: 'earthing', title: 'Earthing and bonding', calcRef: 'calc.earthing', available: true },
-  { n: 9, id: 'rcd', title: 'RCD allocation', calcRef: 'calc.rcd', available: false },
-  { n: 10, id: 'conduit', title: 'Conduit fill', calcRef: 'calc.conduit', available: false },
-  { n: 11, id: 'ncc', title: 'NCC lighting power density', calcRef: 'calc.ncc-lighting', available: false },
+  { n: 9, id: 'rcd', title: 'RCD allocation', calcRef: 'calc.rcd', available: true },
+  { n: 10, id: 'conduit', title: 'Conduit fill', calcRef: 'calc.conduit', available: true },
+  { n: 11, id: 'ncc', title: 'NCC lighting power density', calcRef: 'calc.ncc-lighting', available: true },
   { n: 12, id: 'pv', title: 'Solar PV and battery', calcRef: 'calc.pv', available: false },
   { n: 13, id: 'phase', title: 'Phase balancing (three phase)', calcRef: 'calc.phase-balance', available: false },
 ] as const;
@@ -103,6 +109,31 @@ export function circuitDesignCurrent(p: Project, c: Circuit): { a: number; why: 
   if (loads.some((l) => loadKind(l.kind).points)) return { a: c.device.ratingA, why: 'lighting/socket-outlet circuit – taken as device rating (conservative)' };
   const a = loads.reduce((s, l) => s + applianceCurrent(l) * l.quantity, 0);
   return { a, why: `sum of appliance full-load currents (${loads.map((l) => fmt(applianceCurrent(l) * l.quantity)).join(' + ')})` };
+}
+
+const CATEGORY_OF: Record<string, RcdCategory> = {
+  lighting: 'lighting',
+  socket10: 'socket',
+  socket15: 'socket',
+  socket20: 'socket',
+  oven: 'cooking',
+  cooktop: 'cooking',
+  range: 'cooking',
+  hws_storage: 'water_heating',
+  hws_heatpump: 'water_heating',
+  hws_instant: 'water_heating',
+  ac: 'hvac',
+  heating: 'hvac',
+  pool: 'pool_spa',
+  spa: 'pool_spa',
+  ev: 'ev',
+};
+
+/** Circuit category for RCD rules – the first matching load kind in priority order. */
+export function circuitCategory(p: Project, c: Circuit): RcdCategory {
+  const cats = new Set(p.loads.filter((l) => l.circuitId === c.id).map((l) => CATEGORY_OF[l.kind] ?? 'other'));
+  for (const k of ['socket', 'lighting', 'ev', 'pool_spa', 'cooking', 'water_heating', 'hvac'] as RcdCategory[]) if (cats.has(k)) return k;
+  return 'other';
 }
 
 function isSocketCircuit(p: Project, c: Circuit): boolean {
@@ -469,6 +500,85 @@ export function runDesign(project: Project, data: DataProvider): DesignResult {
     }
     step('earthing').items.push({ id: 'bonding', label: 'Equipotential bonding', result: runBonding(ctx, { bondMm2: project.earthing?.bondMm2, parts: project.earthing?.bondedParts ?? [] }) });
   }
+
+  // Step 9 – RCDs
+  {
+    const rcds = project.rcds ?? [];
+    const r = runRcd(ctx, {
+      circuits: project.circuits.map((c) => ({
+        id: c.id,
+        label: `${c.number} ${c.description}`,
+        boardId: c.boardId,
+        category: circuitCategory(project, c),
+        deviceType: c.device.type,
+        idnmA: c.device.idnmA,
+        rcdType: c.device.rcdType,
+        rcdId: c.rcdId,
+      })),
+      rcds: rcds.map((x) => {
+        const ids = new Set(project.circuits.filter((c) => c.rcdId === x.id && c.device.type !== 'RCBO').map((c) => c.id));
+        const loads = project.loads.filter((l) => l.circuitId && ids.has(l.circuitId));
+        let demandA: number | null = null;
+        if (loads.length) {
+          const m = runMaxDemand(ctx, { loads, supplyPhases: phases, scope: x.name, checkSupplyLimit: false });
+          demandA = (m.outputs as MdOutput).maxDemandA;
+        }
+        return { ...x, demandA };
+      }),
+    });
+    const prot = (r.outputs as RcdOutput).protection;
+    for (const c of project.circuits) circuitsOut[c.id] = { ...circuitsOut[c.id], rcd: prot[c.id] };
+    step('rcd').items.push({ id: 'rcd', label: 'RCD allocation', result: r });
+  }
+
+  // Step 10 – conduit fill
+  for (const cd of project.conduits ?? []) {
+    const cables: ConduitCable[] = [];
+    const cb = new Builder(ctx, 'calc.conduit', '');
+    const extraFlags: Flag[] = [];
+    let missing: MissingData | null = null;
+    const k = cd.contents.length;
+    for (const item of cd.contents) {
+      const x = item.kind === 'circuit' ? project.circuits.find((c) => c.id === item.id) : project.sections.find((s) => s.id === item.id);
+      if (!x) continue;
+      const label = 'number' in x ? `${x.number} ${x.description}` : x.name;
+      const ct = cableType(x.cable.typeId);
+      if (ct?.form === 'single') {
+        const cores = item.kind === 'section' && phases === 3 ? 4 : 2;
+        cables.push({ label: `${label} – active/neutral`, cableTypeId: x.cable.typeId, sizeMm2: x.cable.sizeMm2, count: cores });
+        if (!('kind' in x && x.kind === 'consumer_mains')) {
+          try {
+            const e = earthSize(cb, x.cable).mm2;
+            cables.push({ label: `${label} – earth`, cableTypeId: x.cable.typeId, sizeMm2: e, count: 1 });
+          } catch (e) {
+            if (!(e instanceof MissingData)) throw e;
+            missing = e;
+          }
+        }
+      } else {
+        cables.push({ label, cableTypeId: x.cable.typeId, sizeMm2: x.cable.sizeMm2, count: 1 });
+      }
+      if (k > 1 && x.route.grouping.circuits < k) {
+        extraFlags.push({
+          severity: 'warn',
+          code: 'conduit-grouping',
+          message: `${label} is in ${cd.name} with ${k - 1} other circuit(s) but its cable sizing uses ${x.route.grouping.circuits} grouped.`,
+          why: 'Circuits in the same conduit are grouped and need the grouping derating.',
+          fixes: [{ label: `Set grouping to ${k} circuits (bunched) and re-check`, patch: { target: item.kind, id: x.id, changes: { 'route.grouping.circuits': k, 'route.grouping.arrangement': 'bunched' } } }],
+        });
+      }
+    }
+    if (missing) {
+      step('conduit').items.push({ id: cd.id, label: cd.name, result: new Builder(ctx, 'calc.conduit', `Conduit – ${cd.name}`).missing(missing, {}) });
+      continue;
+    }
+    const r = runConduit(ctx, { name: cd.name, typeId: cd.typeId, nominalMm: cd.nominalMm, cables, extras: cd.extras, conduitId: cd.id, extraFlags });
+    r.lookups.unshift(...cb.lookups);
+    step('conduit').items.push({ id: cd.id, label: cd.name, result: r });
+  }
+
+  // Step 11 – NCC lighting
+  step('ncc').items.push({ id: 'ncc', label: 'Lamp power density', result: runNccLighting(ctx, project.lighting ?? { zones: [], luminaires: [] }) });
 
   // Summary
   const all = steps.flatMap((s) => s.items.map((i) => i.result));

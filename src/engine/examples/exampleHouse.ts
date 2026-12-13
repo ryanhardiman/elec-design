@@ -13,7 +13,7 @@ const route = (lengthM: number, extra: Partial<Route> = {}): Route => ({
 });
 
 const tps = (sizeMm2: number) => ({ typeId: 'TPS_V90', sizeMm2 });
-const rcbo = (ratingA: number, curve: 'B' | 'C' = 'C') => ({ type: 'RCBO' as const, curve, ratingA });
+const rcbo = (ratingA: number, curve: 'B' | 'C' = 'C') => ({ type: 'RCBO' as const, curve, ratingA, idnmA: 30 });
 
 const circuits: Circuit[] = [
   { id: 'c1', boardId: 'msb', number: '1', description: 'Lights – living/kitchen', device: rcbo(10), cable: tps(1.5), route: route(20), phase: 'L1' },
@@ -49,7 +49,7 @@ const circuits: Circuit[] = [
   { id: 'c12', boardId: 'msb', number: '12', description: 'Ducted AC', device: rcbo(25), cable: tps(4), route: route(15), phase: 'L1' },
   { id: 'c13', boardId: 'msb', number: '13', description: 'Split AC – bed 1', device: rcbo(16), cable: tps(2.5), route: route(12), phase: 'L1' },
   { id: 'c14', boardId: 'msb', number: '14', description: 'Heat pump water heater', device: rcbo(16), cable: tps(2.5), route: route(10), phase: 'L1' },
-  { id: 'g1', boardId: 'dbg', number: 'G1', description: 'EV charger', device: rcbo(32), cable: { typeId: 'MC_X90', sizeMm2: 6 }, route: route(5), phase: 'L1' },
+  { id: 'g1', boardId: 'dbg', number: 'G1', description: 'EV charger', device: { ...rcbo(32), rcdType: 'A' as const }, cable: { typeId: 'MC_X90', sizeMm2: 6 }, route: route(5), phase: 'L1' },
   { id: 'g2', boardId: 'dbg', number: 'G2', description: '15 A outlet – garage', device: rcbo(20), cable: tps(2.5), route: route(6), phase: 'L1' },
 ];
 
@@ -102,6 +102,20 @@ export function exampleHouse(): Project {
       designCurrentOverrideA: 40, // taken as the submain protective device rating (conservative)
     },
   ];
+  p.conduits = [{ id: 'cd1', name: 'Consumer mains – down the wall', typeId: 'rigid_md', nominalMm: 32, contents: [{ kind: 'section', id: 'cm' }], extras: [] }];
+  p.lighting = {
+    zones: [
+      { id: 'z1', name: 'House interior', kind: 'interior', areaM2: 240 },
+      { id: 'z2', name: 'Alfresco', kind: 'outdoor', areaM2: 20 },
+      { id: 'z3', name: 'Garage', kind: 'class10a', areaM2: 40 },
+    ],
+    luminaires: [
+      { id: 'lu1', zoneId: 'z1', description: 'LED downlight', qty: 50, watts: 8 },
+      { id: 'lu2', zoneId: 'z1', description: 'Pendant', qty: 4, watts: 12 },
+      { id: 'lu3', zoneId: 'z2', description: 'LED downlight (IP rated)', qty: 4, watts: 8 },
+      { id: 'lu4', zoneId: 'z3', description: 'LED batten', qty: 2, watts: 20 },
+    ],
+  };
   p.circuits = structuredClone(circuits);
   p.loads = structuredClone(loads);
   return p;

@@ -620,7 +620,7 @@ Lighting circuits spread over ≥ 2 RCDs where more than one lighting circuit ex
 I_Δn ≤ 30 mA for domestic final subcircuits ⚠PH
 ```
 
-**Table values.** `AS3000.C2_6.max_circuits_per_rcd` ⚠PH; `AS3000.C2_6.idn_max` ⚠PH; `AS3000.EV.rcd_type` ⚠PH ⚑ED.
+**Table values.** `AS3000.RULES` rows `rcd_max_circuits`, `rcd_idn_max_mA`, `rcd_lighting_spread` ⚠PH ⚑ED; `AS3000.RCD_REQ` (which circuit categories need RCD protection) ⚠PH ⚑ED. EV RCD type: from the charger manufacturer (the app warns on type AC).
 
 **Worked example.** MSB final subcircuits: lighting × 3, GPO × 6, oven, cooktop, ducted AC, split AC, HWS,
 inverter/battery AC (see `calc.pv`) = 15, plus the submain to DB-G. DB-G final subcircuits: EV, garage GPO,
@@ -659,7 +659,7 @@ Fill      = A_cables / A_conduit  ≤ F_max
 | D_i | Internal diameter of the conduit (manufacturer) | mm |
 | F_max | Maximum space factor ⚠PH (or use the Appendix C count tables directly) | – |
 
-**Table values.** `AS3000.AppC.conduit_counts` ⚠PH; `AS3000.AppC.space_factor` ⚠PH; `MFR.cable_od`, `MFR.conduit_id` (user-entered).
+**Table values.** `AS3000.CONDUIT_FILL` (maximum fill by number of cables) ⚠PH ⚑ED; `MFR.CABLE_OD`, `MFR.CONDUIT_ID` (manufacturer data, user-entered). Flat cables (TPS) are taken as width × height. Single-core circuits count each active, neutral and earth core; consumer mains count actives and neutral only.
 
 **Worked example.** Consumer mains: 2 × single-core 25 mm², ‡ITV OD 11.0 mm each, in 32 mm conduit (down the wall from the point of attachment) with ‡ITV
 ID 28.0 mm. A_cables = 2 × π × 11²/4 = 190.1 mm²; A_conduit = π × 28²/4 = 615.8 mm²;
@@ -694,7 +694,7 @@ Compliance: LPD_zone ≤ LPD_allow,zone  (with control adjustment: P_lamp,adj = 
 | A_zone | Floor area of the zone (interior, verandah/balcony, Class 10a) | m² |
 | f_control | Adjustment factor for qualifying controls (e.g. dimmers, motion sensors) ⚠PH | – |
 
-**Table values.** `NCC.H13_7.lpd_interior`, `NCC.H13_7.lpd_outdoor`, `NCC.H13_7.lpd_class10a`, `NCC.H13_7.control_factors` ⚠PH ⚑ED.
+**Table values.** `NCC.LIGHTING` (interior / outdoor / class10a) ⚠PH ⚑ED; `NCC.LIGHTING_CONTROLS` (adjustment factors) ⚠PH ⚑ED.
 
 **Worked example.** ‡ITV allowances 5 / 4 / 3 W/m² (interior / alfresco / garage).
 Interior: 50 × 8 W + 4 × 12 W = 448 W over 240 m² → **1.87 W/m²** ✓. Alfresco: 4 × 8 W = 32 W / 20 m² → **1.60 W/m²** ✓.
@@ -952,9 +952,9 @@ IR at ‡ITV 500 V DC: 200 MΩ ≥ ‡ITV 1 MΩ ✓. RCD: 22 ms ≤ ‡ITV 300 m
 | `calc.pfc` | Fault current | I_pf = U₀/\|Z\|; I²t ≤ K²S² | Device kA ≥ I_pf; `VIC.SIR.fault_level_pos` ⚠PH |
 | `calc.earthing` | MEC / PE size | Table lookup; S ≥ √(I²t)/K | `AS3000.T5_1.*` ⚠PH |
 | `calc.bonding` | Bonding | S ≥ S_min | `AS3000.C5_6.*` ⚠PH |
-| `calc.rcd` | RCDs | N_RCD ≥ ceil(N/n_max) | `AS3000.C2_6.*` ⚠PH |
-| `calc.conduit` | Conduit fill | Σπd²/4 ÷ πD²/4 ≤ F_max | `AS3000.AppC.*` ⚠PH |
-| `calc.ncc-lighting` | Lighting power | LPD = ΣP/A | `NCC.H13_7.*` ⚠PH |
+| `calc.rcd` | RCDs | N_RCD ≥ ceil(N/n_max) | `AS3000.RULES` rcd_*, `AS3000.RCD_REQ` ⚠PH |
+| `calc.conduit` | Conduit fill | Σπd²/4 ÷ πD²/4 ≤ F_max | `AS3000.CONDUIT_FILL`, `MFR.CABLE_OD`, `MFR.CONDUIT_ID` ⚠PH |
+| `calc.ncc-lighting` | Lighting power | LPD = ΣP/A | `NCC.LIGHTING`, `NCC.LIGHTING_CONTROLS` ⚠PH |
 | `calc.ev` | EV | I = P/U₀ or P/(√3U) | Managed allowance ⚠PH |
 | `calc.pv` | PV | V_oc,max = V_oc[1+β(T_min−25)]; ratio; rise | `AS5033.*`, `AS4777_1.*`, `CER.*` ⚠PH |
 | `calc.battery` | Battery | I = P/(V_min η); t = E_usable/P | `AS5139.*` ⚠PH |

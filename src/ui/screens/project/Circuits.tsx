@@ -1,4 +1,4 @@
-import { DEVICE_RATINGS_A } from '../../../data/catalogue';
+import { DEVICE_RATINGS_A, RCD_TYPES } from '../../../data/catalogue';
 import type { Circuit } from '../../../engine/project';
 import { DEFAULT_ROUTE, loadKind, newId } from '../../../engine/project';
 import { CableEditor, RouteEditor } from '../../components/CableRoute';
@@ -33,6 +33,7 @@ function CircuitCard({ c, props }: { c: Circuit; props: ProjectProps }) {
               </span>
             ) : null,
           )}
+          {out?.rcd && <span className={`rounded px-1.5 py-0.5 ${out.rcd === 'none' ? 'bg-slate-200' : 'bg-blue-50 text-blue-900'}`}>RCD {out.rcd === 'none' ? '—' : '✓'}</span>}
           {out?.runningPct != null && <span className="rounded bg-slate-100 px-1.5 py-0.5">{out.runningPct.toFixed(2)} %</span>}
         </span>
       </summary>
@@ -67,6 +68,28 @@ function CircuitCard({ c, props }: { c: Circuit; props: ProjectProps }) {
           <Field label="Let-through I²t (A²s)" hint="Optional, from the manufacturer">
             <NumberInput value={c.device.letThroughA2s} onChange={(v) => set({ ...c, device: { ...c.device, letThroughA2s: v } })} />
           </Field>
+          {c.device.type === 'RCBO' ? (
+            <>
+              <Field label="RCBO I_Δn (mA)">
+                <NumberInput value={c.device.idnmA} onChange={(v) => set({ ...c, device: { ...c.device, idnmA: v } })} />
+              </Field>
+              <Field label="RCD type">
+                <Select
+                  value={c.device.rcdType ?? ''}
+                  onChange={(v) => set({ ...c, device: { ...c.device, rcdType: (v || undefined) as Circuit['device']['rcdType'] } })}
+                  options={[{ value: '', label: 'Not stated' }, ...RCD_TYPES.map((t) => ({ value: t, label: `Type ${t}` }))]}
+                />
+              </Field>
+            </>
+          ) : (
+            <Field label="Protected by RCD" hint="Add RCDs on the Boards tab">
+              <Select
+                value={c.rcdId ?? ''}
+                onChange={(v) => set({ ...c, rcdId: v || undefined })}
+                options={[{ value: '', label: 'None' }, ...(p.rcds ?? []).filter((r) => r.boardId === c.boardId).map((r) => ({ value: r.id, label: `${r.name} (${r.idnmA} mA)` }))]}
+              />
+            </Field>
+          )}
           <CableEditor cable={c.cable} onChange={(cable) => set({ ...c, cable })} />
           <RouteEditor route={c.route} onChange={(route) => set({ ...c, route })} />
           <Field label="Design current override (A)" hint={`Calculated: ${out?.designA?.toFixed(2) ?? '—'} A`}>
@@ -139,7 +162,7 @@ export function Circuits(props: ProjectProps) {
       boardId,
       number: boardId === 'msb' ? String(n) : `${p.boards.find((b) => b.id === boardId)?.name.replace(/\W/g, '').slice(-1) ?? 'S'}${n}`,
       description: 'New circuit',
-      device: { type: 'RCBO', curve: 'C', ratingA: 20 },
+      device: { type: 'RCBO', curve: 'C', ratingA: 20, idnmA: 30 },
       cable: { typeId: 'TPS_V90', sizeMm2: 2.5 },
       route: { ...DEFAULT_ROUTE },
       phase: 'L1',

@@ -10,6 +10,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Precache the report fonts too, so PDF reports work offline on site.
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,ttf}'], maximumFileSizeToCacheInBytes: 3 * 1024 * 1024 },
       manifest: {
         name: 'AU Electrical Design (Class 1a)',
         short_name: 'Elec Design',

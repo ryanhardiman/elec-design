@@ -1,6 +1,7 @@
 import { cableType } from '../../../data/catalogue';
 import { useSettings } from '../../../store/hooks';
 import { Button, Card, DISCLAIMER } from '../../components/ui';
+import { SCHEDULE_HEADERS, scheduleRows } from '../../../report/schedule';
 import type { ProjectProps } from './ProjectLayout';
 
 const n = (v: number | null | undefined, dp = 2) => (v == null ? '—' : v.toFixed(dp));
@@ -30,7 +31,6 @@ export function Schedule({ project: p, design }: ProjectProps) {
         </p>
       </Card>
       {p.boards.map((b) => {
-        const cs = p.circuits.filter((c) => c.boardId === b.id);
         const feeder = p.sections.find((s) => s.toBoardId === b.id);
         return (
           <Card key={b.id} title={`${b.name}${b.location ? ` – ${b.location}` : ''}`}>
@@ -47,7 +47,7 @@ export function Schedule({ project: p, design }: ProjectProps) {
               <table className="w-full text-left text-xs sm:text-sm">
                 <thead className="text-slate-500">
                   <tr>
-                    {['Cct', 'Description', 'Device', 'I_N (A)', 'kA', 'Cable', 'Earth', 'Length (m)', 'I_B (A)', 'I_z (A)', 'V_d (V)', 'Total VD %', 'Z_s (Ω)', 'Z_s max (Ω)'].map((h) => (
+                    {SCHEDULE_HEADERS.map((h) => (
                       <th key={h} className="whitespace-nowrap py-1 pr-3 font-medium">
                         {h}
                       </th>
@@ -55,32 +55,15 @@ export function Schedule({ project: p, design }: ProjectProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {cs.map((c) => {
-                    const o = design.circuits[c.id];
-                    const bad = (o?.izA != null && o.izA < c.device.ratingA) || (o?.runningPct != null && o.runningPct > 5) || (o?.zsOhm != null && o.zsMaxOhm != null && o.zsOhm > o.zsMaxOhm);
-                    return (
-                      <tr key={c.id} className={`border-t border-slate-100 ${bad ? 'bg-red-50' : ''}`}>
-                        <td className="py-1 pr-3 font-semibold">{c.number}</td>
-                        <td className="pr-3">{c.description}</td>
-                        <td className="whitespace-nowrap pr-3">
-                          {c.device.type} {c.device.curve}
+                  {scheduleRows(p, design, b.id).map((r) => (
+                    <tr key={r.id} className={`border-t border-slate-100 ${r.bad ? 'bg-red-50' : ''}`}>
+                      {r.cells.map((cell, i) => (
+                        <td key={i} className={`py-1 pr-3 ${i === 0 ? 'font-semibold' : ''} ${i >= 9 ? 'font-mono' : ''} ${[2, 5, 6].includes(i) ? 'whitespace-nowrap' : ''}`}>
+                          {cell}
                         </td>
-                        <td className="pr-3">{c.device.ratingA}</td>
-                        <td className="pr-3">{c.device.breakingkA ?? 6}</td>
-                        <td className="whitespace-nowrap pr-3">
-                          {c.cable.sizeMm2} mm² {cableType(c.cable.typeId)?.name.split(',')[0]}
-                        </td>
-                        <td className="pr-3">{o?.earthMm2 ?? '—'}</td>
-                        <td className="pr-3">{c.route.lengthM}</td>
-                        <td className="pr-3 font-mono">{n(o?.designA)}</td>
-                        <td className="pr-3 font-mono">{n(o?.izA)}</td>
-                        <td className="pr-3 font-mono">{n(o?.vdV)}</td>
-                        <td className="pr-3 font-mono">{n(o?.runningPct)}</td>
-                        <td className="pr-3 font-mono">{n(o?.zsOhm, 3)}</td>
-                        <td className="pr-3 font-mono">{n(o?.zsMaxOhm, 3)}</td>
-                      </tr>
-                    );
-                  })}
+                      ))}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -88,7 +71,7 @@ export function Schedule({ project: p, design }: ProjectProps) {
         );
       })}
       <p className="text-xs text-slate-500">
-        RCD allocation is added in stage 3. {DISCLAIMER}
+        {DISCLAIMER}
       </p>
     </div>
   );

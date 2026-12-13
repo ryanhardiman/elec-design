@@ -1,5 +1,5 @@
 // Project (design) data model. Pure data – stored by the UI, read by the engine.
-import type { InsulationCondition } from '../data/catalogue';
+import type { InsulationCondition, NccZoneKind, RcdType } from '../data/catalogue';
 import type { DataMode } from '../data/resolve';
 import type { ProjectPatch } from './types';
 
@@ -100,12 +100,55 @@ export interface Circuit {
     breakingkA?: number;
     /** Manufacturer let-through energy at the fault level, A²s (optional). */
     letThroughA2s?: number;
+    /** RCBOs: rated residual current (mA) and RCD type. */
+    idnmA?: number;
+    rcdType?: RcdType;
   };
+  /** MCB circuits: the shared RCD (on the same board) protecting this circuit. */
+  rcdId?: string;
   cable: CableSpec;
   route: Route;
   phase: Phase;
   designCurrentOverrideA?: number;
   loadModel?: 'end' | 'distributed';
+}
+
+/** A residual current device protecting several MCB circuits. */
+export interface Rcd {
+  id: string;
+  boardId: string;
+  name: string;
+  ratingA: number;
+  idnmA: number;
+  type: RcdType;
+}
+
+export interface Conduit {
+  id: string;
+  name: string;
+  typeId: string;
+  nominalMm: number;
+  /** Circuits and sections drawn into this conduit. */
+  contents: { kind: 'circuit' | 'section'; id: string }[];
+  /** Other cables (e.g. control or data) by outside diameter. */
+  extras: { label: string; odMm: number; qty: number }[];
+}
+
+export interface LightingZone {
+  id: string;
+  name: string;
+  kind: NccZoneKind;
+  areaM2: number;
+}
+
+export interface Luminaire {
+  id: string;
+  zoneId: string;
+  description: string;
+  qty: number;
+  /** Input power per luminaire including driver/transformer, W. */
+  watts: number;
+  control?: string;
 }
 
 export interface Project {
@@ -135,6 +178,9 @@ export interface Project {
   boards: Board[];
   sections: Section[];
   circuits: Circuit[];
+  rcds?: Rcd[];
+  conduits?: Conduit[];
+  lighting?: { zones: LightingZone[]; luminaires: Luminaire[] };
   settings: {
     vdSplit: { mains: number; submains: number; final: number };
     socketLoadModel: 'end' | 'distributed';
@@ -198,7 +244,17 @@ export function newProject(partial: Partial<Project> = {}): Project {
 export function applyPatch(p: Project, patch: ProjectPatch): Project {
   const next: Project = structuredClone(p);
   const list =
-    patch.target === 'circuit' ? next.circuits : patch.target === 'section' ? next.sections : patch.target === 'load' ? next.loads : null;
+    patch.target === 'circuit'
+      ? next.circuits
+      : patch.target === 'section'
+        ? next.sections
+        : patch.target === 'load'
+          ? next.loads
+          : patch.target === 'rcd'
+            ? (next.rcds ?? [])
+            : patch.target === 'conduit'
+              ? (next.conduits ?? [])
+              : null;
   const obj: Record<string, unknown> | undefined = list
     ? (list.find((x) => x.id === patch.id) as unknown as Record<string, unknown> | undefined)
     : (next as unknown as Record<string, unknown>);

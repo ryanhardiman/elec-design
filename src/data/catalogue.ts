@@ -100,3 +100,46 @@ export const DEVICE_RATINGS_A = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100,
 export const AMBIENT_AIR_COLS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const;
 export const AMBIENT_GROUND_COLS = [10, 15, 20, 25, 30, 35, 40] as const;
 export const GROUPING_MAX_COLS = 12;
+
+// ---------- Stage 3 ----------
+
+/** Conduit products (names only – internal diameters are entered from the manufacturer's data). */
+export const CONDUIT_TYPES = [
+  { id: 'rigid_md', name: 'Rigid PVC – medium duty' },
+  { id: 'rigid_hd', name: 'Rigid PVC – heavy duty' },
+  { id: 'corrugated', name: 'Corrugated flexible PVC' },
+] as const;
+export const CONDUIT_NOMINAL_MM = [16, 20, 25, 32, 40, 50, 63, 80, 100] as const;
+
+export const RCD_TYPES = ['AC', 'A', 'F', 'B'] as const;
+export type RcdType = (typeof RCD_TYPES)[number];
+
+/** Circuit categories used to decide which final subcircuits need RCD protection. */
+export const RCD_CATEGORIES = [
+  { id: 'lighting', name: 'Lighting' },
+  { id: 'socket', name: 'Socket outlets' },
+  { id: 'cooking', name: 'Cooking appliances' },
+  { id: 'water_heating', name: 'Water heaters' },
+  { id: 'hvac', name: 'Air conditioning and fixed heating' },
+  { id: 'pool_spa', name: 'Pool and spa equipment' },
+  { id: 'ev', name: 'EV charging equipment' },
+  { id: 'other', name: 'Other fixed equipment / unassigned' },
+] as const;
+export type RcdCategory = (typeof RCD_CATEGORIES)[number]['id'];
+
+/** NCC lighting zones. */
+export const NCC_ZONES = [
+  { id: 'interior', name: 'Interior of the house (Class 1)' },
+  { id: 'outdoor', name: 'Verandah, balcony, alfresco (attached)' },
+  { id: 'class10a', name: 'Garage / Class 10a building' },
+] as const;
+export type NccZoneKind = (typeof NCC_ZONES)[number]['id'];
+
+/** Lighting controls that may attract an NCC adjustment factor (factors are entered from the NCC). */
+export const NCC_CONTROLS = [
+  { id: 'timer', name: 'Lighting timer' },
+  { id: 'motion', name: 'Motion detector' },
+  { id: 'manual_dimmer', name: 'Manual dimmer' },
+  { id: 'programmable_dimmer', name: 'Programmable dimmer' },
+  { id: 'daylight', name: 'Daylight sensor' },
+] as const;

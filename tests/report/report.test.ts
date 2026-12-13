@@ -1,0 +1,38 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { createDataProvider } from '../../src/data/resolve';
+import { exampleHouse } from '../../src/engine/examples/exampleHouse';
+import { runDesign } from '../../src/engine/pipeline';
+import { buildReport, stepStatus, tablesUsed } from '../../src/report/pdf';
+
+const data = createDataProvider({ mode: 'training' });
+const details = { userName: 'Test Designer', company: 'Test Electrical', licenceNo: 'A12345', recNo: '99999' };
+const font = (f: string) => readFileSync(`node_modules/dejavu-fonts-ttf/ttf/${f}`).toString('base64');
+
+describe('PDF report', () => {
+  const p = exampleHouse();
+  const d = runDesign(p, data);
+
+  it('lists the tables used with edition and status', () => {
+    const t = tablesUsed(d, data);
+    expect(t.some((x) => x.key === 'AS3000.TC1' && x.status === 'training')).toBe(true);
+    expect(t.some((x) => x.key === 'MFR.CONDUIT_ID')).toBe(true);
+  });
+
+  it('step status labels', () => {
+    expect(stepStatus(d.steps.find((s) => s.id === 'pv')!).label).toBe('Not in this version');
+    expect(stepStatus(d.steps.find((s) => s.id === 'pfc')!).label).toBe('FAIL');
+  });
+
+  it('builds with the embedded font, including full working', () => {
+    const doc = buildReport(p, d, data, details, { working: true, generatedAt: new Date('2026-12-13') }, { regular: font('DejaVuSansCondensed.ttf'), bold: font('DejaVuSansCondensed-Bold.ttf') });
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(5);
+    const out = doc.output();
+    expect(out.startsWith('%PDF')).toBe(true);
+  });
+
+  it('builds without fonts (Helvetica fallback)', () => {
+    const doc = buildReport(p, d, data, { ...details, company: '' }, { working: false });
+    expect(doc.output().startsWith('%PDF')).toBe(true);
+  });
+});

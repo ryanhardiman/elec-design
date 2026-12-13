@@ -20,9 +20,13 @@ import { runEfli } from '../../engine/calcs/efli';
 import { runPfc } from '../../engine/calcs/pfc';
 import { runBonding, runEarthing } from '../../engine/calcs/earthing';
 import { runMainSwitch } from '../../engine/calcs/protection';
-import { CABLE_TYPES, cableType } from '../../data/catalogue';
+import { CABLE_TYPES, CONDUIT_NOMINAL_MM, CONDUIT_TYPES, cableType } from '../../data/catalogue';
+import { runRcd } from '../../engine/calcs/rcd';
+import type { RcdCircuit } from '../../engine/calcs/rcd';
+import { runConduit } from '../../engine/calcs/conduit';
+import { runNccLighting } from '../../engine/calcs/ncc';
 
-export const QUICK_CALC_IDS = ['calc.md', 'calc.cooking', 'calc.ccc', 'calc.vd', 'calc.ev', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.earthing', 'calc.bonding'];
+export const QUICK_CALC_IDS = ['calc.md', 'calc.cooking', 'calc.ccc', 'calc.vd', 'calc.ev', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.earthing', 'calc.bonding', 'calc.rcd', 'calc.conduit', 'calc.ncc-lighting'];
 
 const TITLES: Record<string, string> = {
   'calc.md': 'Maximum demand',
@@ -35,6 +39,9 @@ const TITLES: Record<string, string> = {
   'calc.pfc': 'Prospective fault current',
   'calc.earthing': 'Earthing conductor sizes',
   'calc.bonding': 'Equipotential bonding',
+  'calc.rcd': 'RCDs – circuits per RCD',
+  'calc.conduit': 'Conduit fill',
+  'calc.ncc-lighting': 'NCC lighting power density',
 };
 
 function Grid({ children }: { children: ReactNode }) {
@@ -321,6 +328,120 @@ function BondingCalc({ ctx }: { ctx: CalcContext }) {
   );
 }
 
+function RcdCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState({ lighting: 3, other: 9, rcds: 4 });
+  const nR = Math.max(0, v.rcds);
+  const rcds = Array.from({ length: nR }, (_, i) => ({ id: `r${i + 1}`, name: `RCD${i + 1}`, boardId: 'b', ratingA: 63, idnmA: 30, type: 'A' as const, demandA: null }));
+  const circuits: RcdCircuit[] = [];
+  let k = 0;
+  const next = () => (nR ? rcds[k++ % nR].id : undefined);
+  for (let i = 0; i < v.lighting; i++) circuits.push({ id: `L${i + 1}`, label: `Lighting ${i + 1}`, boardId: 'b', category: 'lighting', deviceType: 'MCB', rcdId: next() });
+  for (let i = 0; i < v.other; i++) circuits.push({ id: `P${i + 1}`, label: `Circuit ${i + 1}`, boardId: 'b', category: 'socket', deviceType: 'MCB', rcdId: next() });
+  return (
+    <Res r={runRcd(ctx, { circuits, rcds })}>
+      <p className="mb-2 text-xs text-slate-600">MCB circuits are shared out over the RCDs in turn, lighting first. For RCBOs on every circuit, set RCDs to the number of circuits.</p>
+      <Grid>
+        <Field label="Lighting circuits">
+          <NumberInput value={v.lighting} onChange={(x) => setV({ ...v, lighting: x ?? 0 })} />
+        </Field>
+        <Field label="Other final subcircuits">
+          <NumberInput value={v.other} onChange={(x) => setV({ ...v, other: x ?? 0 })} />
+        </Field>
+        <Field label="Shared RCDs">
+          <NumberInput value={v.rcds} onChange={(x) => setV({ ...v, rcds: x ?? 0 })} />
+        </Field>
+      </Grid>
+    </Res>
+  );
+}
+
+function ConduitCalc({ ctx }: { ctx: CalcContext }) {
+  const [typeId, setType] = useState('rigid_md');
+  const [nominal, setNominal] = useState(32);
+  const [lines, setLines] = useState([{ cableTypeId: '1C_X90', sizeMm2: 25, count: 2 }, { cableTypeId: 'TPS_V90', sizeMm2: 2.5, count: 0 }]);
+  const [extra, setExtra] = useState({ odMm: 0, qty: 0 });
+  const setLine = (i: number, l: (typeof lines)[number]) => setLines(lines.map((x, j) => (j === i ? l : x)));
+  const r = runConduit(ctx, {
+    name: `${nominal} mm`,
+    typeId,
+    nominalMm: nominal,
+    cables: lines.filter((l) => l.count > 0).map((l) => ({ label: `${cableType(l.cableTypeId)?.name} ${l.sizeMm2} mm²`, ...l })),
+    extras: extra.qty > 0 && extra.odMm > 0 ? [{ label: 'Other cable', ...extra }] : [],
+  });
+  return (
+    <Res r={r}>
+      <Grid>
+        <Field label="Conduit">
+          <Select value={typeId} onChange={setType} options={CONDUIT_TYPES.map((t) => ({ value: t.id, label: t.name }))} />
+        </Field>
+        <Field label="Nominal size">
+          <Select value={nominal} onChange={setNominal} options={CONDUIT_NOMINAL_MM.map((n) => ({ value: n as number, label: `${n} mm` }))} />
+        </Field>
+      </Grid>
+      {lines.map((l, i) => (
+        <div key={i} className="mt-3">
+          <Grid>
+            <Field label={`Cable ${i + 1}`}>
+              <Select value={l.cableTypeId} onChange={(t) => setLine(i, { ...l, cableTypeId: t, sizeMm2: cableType(t)!.sizes[0] })} options={CABLE_TYPES.map((c) => ({ value: c.id, label: c.name }))} />
+            </Field>
+            <Field label="Size">
+              <Select
+                value={l.sizeMm2}
+                onChange={(x) => setLine(i, { ...l, sizeMm2: x })}
+                options={(cableType(l.cableTypeId)?.form === 'single' ? [1.5, 2.5, ...cableType(l.cableTypeId)!.sizes.filter((x) => x > 2.5)] : cableType(l.cableTypeId)!.sizes).map((x) => ({ value: x, label: `${x} mm²` }))}
+              />
+            </Field>
+            <Field label="Number of cables" hint={cableType(l.cableTypeId)?.form === 'single' ? 'Count every core, incl. earth' : undefined}>
+              <NumberInput value={l.count} onChange={(x) => setLine(i, { ...l, count: x ?? 0 })} />
+            </Field>
+          </Grid>
+        </div>
+      ))}
+      <div className="mt-3">
+        <Grid>
+          <Field label="Other cable OD (mm)">
+            <NumberInput value={extra.odMm} onChange={(x) => setExtra({ ...extra, odMm: x ?? 0 })} />
+          </Field>
+          <Field label="Other cables (qty)">
+            <NumberInput value={extra.qty} onChange={(x) => setExtra({ ...extra, qty: x ?? 0 })} />
+          </Field>
+        </Grid>
+      </div>
+    </Res>
+  );
+}
+
+function NccCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState({ ia: 240, iw: 448, oa: 20, ow: 32, ga: 40, gw: 40 });
+  const n = (k: keyof typeof v, label: string) => (
+    <Field label={label}>
+      <NumberInput value={v[k]} onChange={(x) => setV({ ...v, [k]: x ?? 0 })} />
+    </Field>
+  );
+  const zones = [
+    { id: 'i', name: 'Interior', kind: 'interior' as const, areaM2: v.ia },
+    { id: 'o', name: 'Verandah/alfresco', kind: 'outdoor' as const, areaM2: v.oa },
+    { id: 'g', name: 'Garage', kind: 'class10a' as const, areaM2: v.ga },
+  ].filter((z) => z.areaM2 > 0);
+  const luminaires = [
+    { id: 'li', zoneId: 'i', description: 'Interior', qty: 1, watts: v.iw },
+    { id: 'lo', zoneId: 'o', description: 'Outdoor', qty: 1, watts: v.ow },
+    { id: 'lg', zoneId: 'g', description: 'Garage', qty: 1, watts: v.gw },
+  ];
+  return (
+    <Res r={runNccLighting(ctx, { zones, luminaires: luminaires.filter((l) => zones.some((z) => z.id === l.zoneId)) })}>
+      <Grid>
+        {n('ia', 'Interior area (m²)')}
+        {n('iw', 'Interior lamp power (W)')}
+        {n('oa', 'Verandah/alfresco area (m²)')}
+        {n('ow', 'Verandah/alfresco power (W)')}
+        {n('ga', 'Garage area (m²)')}
+        {n('gw', 'Garage power (W)')}
+      </Grid>
+    </Res>
+  );
+}
+
 function Res({ r, children }: { r: CalcResult; children: ReactNode }) {
   return (
     <div className="space-y-3">
@@ -364,6 +485,9 @@ export function QuickCalcs() {
     'calc.pfc': PfcCalc,
     'calc.earthing': EarthingCalc,
     'calc.bonding': BondingCalc,
+    'calc.rcd': RcdCalc,
+    'calc.conduit': ConduitCalc,
+    'calc.ncc-lighting': NccCalc,
   }[calcId]!;
   return (
     <div className="space-y-3">

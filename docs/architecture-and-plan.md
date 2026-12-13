@@ -307,4 +307,12 @@ Each stage ends with a usable app, passing tests and an updated README.
 - State and distributor rules are stored as ordinary data tables (`VIC.RULES`, `VIC.DNSP.<id>`) rather than a separate `jurisdictions/` folder, so they use the same paste, edition and verification screens.
 - Table definitions (`src/data/tables.ts`) are separate from table values (entered on the device, the private pack in `src/data/private/`, or the training pack).
 - The reference library is generated from `docs/calculations-reference.md` at build time.
-- The design report (PDF) arrives in stage 3; stage 1 has a printable circuit schedule.
+- Stage 1 had a printable circuit schedule; the PDF design report was added in stage 3.
+
+### Stage 2 and 3 notes
+
+- Steps 3 and 6–11 are built. RCD protection is modelled two ways: an RCBO on the circuit (its own I_Δn and RCD type), or an MCB circuit assigned to a shared RCD on the same board (Boards tab).
+- Which circuit categories need RCD protection is a data table (`AS3000.RCD_REQ`), not code, so it follows the edition you enter.
+- Conduit fill counts each core of single-core circuits (plus the earth) and takes flat TPS as width × height. A conduit holding several circuits is cross-checked against each circuit's grouping, with a one-tap fix.
+- The NCC lighting check uses a luminaire schedule and zone areas (Lighting tab), separate from the maximum-demand lighting points.
+- The PDF report is built in the browser with jsPDF. It embeds DejaVu Sans Condensed (free licence) so symbols such as Ω, ≤ and ² print correctly. The PDF code and fonts load only when a report is made, and are cached for offline use.

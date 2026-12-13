@@ -22,7 +22,7 @@ export interface DataLookup {
 }
 
 export interface ProjectPatch {
-  target: 'circuit' | 'section' | 'load' | 'project';
+  target: 'circuit' | 'section' | 'load' | 'rcd' | 'conduit' | 'project';
   id: string;
   /** Dotted paths, e.g. { 'cable.sizeMm2': 4 } */
   changes: Record<string, unknown>;

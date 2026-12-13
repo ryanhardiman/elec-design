@@ -2,6 +2,7 @@ import { db } from '../../store/db';
 import { useSettings } from '../../store/hooks';
 import type { AppSettings } from '../../store/db';
 import { Card, DISCLAIMER, Field, TextInput } from '../components/ui';
+import { toPngDataUrl } from '../image';
 
 export function Settings() {
   const s = useSettings();
@@ -32,7 +33,10 @@ export function Settings() {
                 const f = e.target.files?.[0];
                 if (!f) return;
                 const r = new FileReader();
-                r.onload = () => set({ logoDataUrl: String(r.result) });
+                r.onload = () =>
+                  toPngDataUrl(String(r.result))
+                    .then((png) => set({ logoDataUrl: png }))
+                    .catch(() => alert('That image could not be read. Try a PNG or JPEG.'));
                 r.readAsDataURL(f);
               }}
             />

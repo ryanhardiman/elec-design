@@ -14,6 +14,9 @@ import { Boards } from './Boards';
 import { Circuits } from './Circuits';
 import { Design } from './Design';
 import { Schedule } from './Schedule';
+import { Conduits } from './Conduits';
+import { Lighting } from './Lighting';
+import { Report } from './Report';
 
 export interface ProjectProps {
   project: Project;
@@ -27,8 +30,11 @@ const TABS = [
   ['loads', 'Loads'],
   ['boards', 'Boards & mains'],
   ['circuits', 'Circuits'],
+  ['conduits', 'Conduits'],
+  ['lighting', 'Lighting (NCC)'],
   ['design', 'Design'],
   ['schedule', 'Schedule'],
+  ['report', 'Report'],
 ] as const;
 
 export function ProjectLayout() {
@@ -78,9 +84,12 @@ export function ProjectLayout() {
         <Route path="loads" element={<Loads {...props} />} />
         <Route path="boards" element={<Boards {...props} />} />
         <Route path="circuits" element={<Circuits {...props} />} />
+        <Route path="conduits" element={<Conduits {...props} />} />
+        <Route path="lighting" element={<Lighting {...props} />} />
         <Route path="design" element={<Design {...props} />} />
         <Route path="design/:step" element={<Design {...props} />} />
         <Route path="schedule" element={<Schedule {...props} />} />
+        <Route path="report" element={<Report {...props} />} />
       </Routes>
     </div>
   );

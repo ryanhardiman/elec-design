@@ -4,7 +4,8 @@
 // Anything calculated with this pack is stamped NOT FOR DESIGN.
 
 import type { Row, TableData } from '../types';
-import { AMBIENT_AIR_COLS, AMBIENT_GROUND_COLS, CABLE_TYPES, GROUPING_ARRANGEMENTS, GROUPING_MAX_COLS } from '../catalogue';
+import { AMBIENT_AIR_COLS, AMBIENT_GROUND_COLS, CABLE_TYPES, CONDUIT_NOMINAL_MM, CONDUIT_TYPES, GROUPING_ARRANGEMENTS, GROUPING_MAX_COLS, NCC_CONTROLS, RCD_CATEGORIES } from '../catalogue';
+import { tableDef } from '../tables';
 import { copperResistance } from '../../engine/physics';
 
 const EDITION = 'TRAINING – not a Standard';
@@ -90,6 +91,17 @@ const earthByActive: Record<number, number> = { 1: 1, 1.5: 1.5, 2.5: 2.5, 4: 2.5
 /** ‡ITV integral earth size of multicore cables. */
 const integralEarth: Record<number, number> = { 1: 1, 1.5: 1.5, 2.5: 2.5, 4: 2.5, 6: 2.5, 10: 4, 16: 6, 25: 10, 35: 10 };
 
+/** ‡ITV cable dimensions from a simple formula (not manufacturer data). */
+function odRows(): Row[] {
+  return tableDef('MFR.CABLE_OD')!.templateRows.map((r) => {
+    const ct = CABLE_TYPES.find((c) => c.id === r.cable)!;
+    const s = Math.sqrt(r.size_mm2 as number);
+    if (ct.id === 'TPS_V90') return { ...r, width_mm: +(3.6 * s + 5).toFixed(1), height_mm: +(1.13 * s + 3.2).toFixed(1) };
+    if (ct.form === 'multicore') return { ...r, od_mm: +(2.6 * s + 7).toFixed(1) };
+    return { ...r, od_mm: +(1.13 * s + 5.35).toFixed(1) };
+  });
+}
+
 export const TRAINING_PACK: TableData[] = [
   pack('AS3000.TC1', tc1),
   pack('AS3000.RULES', [
@@ -101,7 +113,24 @@ export const TRAINING_PACK: TableData[] = [
     { rule: 'disconnect_other_s', value: 5, unit: 's', ref: 'ITV' },
     { rule: 'mec_min_mm2', value: 6, unit: 'mm²', ref: 'ITV' },
     { rule: 'bond_min_mm2', value: 4, unit: 'mm²', ref: 'ITV' },
+    { rule: 'rcd_idn_max_mA', value: 30, unit: 'mA', ref: 'ITV' },
+    { rule: 'rcd_max_circuits', value: 3, unit: '', ref: 'ITV' },
+    { rule: 'rcd_lighting_spread', value: 1, unit: '', ref: 'ITV' },
   ]),
+  pack('AS3000.RCD_REQ', RCD_CATEGORIES.map((c) => ({ category: c.id, required: 1, note: 'ITV' }))),
+  pack('AS3000.CONDUIT_FILL', [
+    { cables: 1, max_fill_pct: 50, note: 'ITV' },
+    { cables: 2, max_fill_pct: 40, note: 'ITV' },
+    { cables: 3, max_fill_pct: 40, note: 'ITV' },
+  ]),
+  pack('MFR.CABLE_OD', odRows()),
+  pack('MFR.CONDUIT_ID', CONDUIT_TYPES.flatMap((t, i) => CONDUIT_NOMINAL_MM.map((n) => ({ conduit: t.id, nominal_mm: n, id_mm: +(n * (0.875 - i * 0.02)).toFixed(1) })))),
+  pack('NCC.LIGHTING', [
+    { zone: 'interior', lpd_w_m2: 5, ref: 'ITV' },
+    { zone: 'outdoor', lpd_w_m2: 4, ref: 'ITV' },
+    { zone: 'class10a', lpd_w_m2: 3, ref: 'ITV' },
+  ]),
+  pack('NCC.LIGHTING_CONTROLS', NCC_CONTROLS.map((c) => ({ control: c.id, factor: 0.8, note: 'ITV' }))),
   pack('DEVICES.CURVES', [
     { curve: 'B', i_min_multiple: 3, i_max_multiple: 5 },
     { curve: 'C', i_min_multiple: 5, i_max_multiple: 10 },
