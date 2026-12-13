@@ -1,4 +1,4 @@
-# AU Electrical Design – Class 1a (Victoria)
+# AU Electrical Design – Class 1a (Victoria first)
 
 A web app for designing the electrical installation of a new single dwelling (NCC Class 1a) in Australia,
 starting with Victoria. It does two jobs:
@@ -8,13 +8,13 @@ starting with Victoria. It does two jobs:
    feeding the next, with failures flagged in red and one-tap fixes.
 
 > **Disclaimer.** This is a design aid. It does not replace the electrician's own judgement, the published
-> Standards, the NCC, the Victorian Service & Installation Rules or distributor requirements.
+> Standards, the NCC, the state's Service & Installation Rules or distributor requirements.
 
-## Status – stage 5
+## Status – stages 1–6 complete
 
 | Built | Coming |
 |---|---|
-| Projects (create, duplicate, export/import JSON), project setup with editions | Stage 6: template for other states |
+| Projects (create, duplicate, export/import JSON), project setup with editions | Hosting with logins and cloud sync (later) |
 | Loads by room and by load group | |
 | Boards, consumer mains, submains, circuits | |
 | Step 1 maximum demand (incl. cooking and EV), step 2 mains/submains, step 3 main switch, step 4 cable sizing with derating, step 5 voltage drop with running totals | |
@@ -24,9 +24,10 @@ starting with Victoria. It does two jobs:
 | Completion tests (Testing tab): R_phe measured vs calculated, loop impedance corrected to operating temperature, IR, polarity, connections, RCD trip times, MEC continuity – included in the PDF | |
 | Re-check: accept a design to save its results and the data used; after a new edition or corrected values, the project and project list show “needs re-check” and the Re-check tab lists the tables, checks and values that changed. “Start a new edition” on any table copies the current values and keeps the old edition in history | |
 | PDF design report: company details and logo, summary, items to resolve, circuit schedule, calculations (optional full working), Standards data used with editions, disclaimer, signature block | |
-| Circuit schedule (printable) incl. kA, RCD, earth size, Zs and Zs max; reference library, quick-reference sheet, 17 quick calculators | |
+| Circuit schedule (printable) incl. kA, RCD, earth size, Zs and Zs max; reference library, quick-reference sheet, 18 quick calculators | |
 | Standards data screens: paste from spreadsheet, edition, verified status, checklist | |
 | Training data pack (illustrative values) and example house | |
+| States: Victoria (active) and New South Wales (template, rule tables blank) – see [docs/adding-a-state.md](docs/adding-a-state.md) | NSW review against the current NSW SIR |
 
 ## Running it
 
@@ -124,7 +125,8 @@ app and it is what the unit tests run against. Anything using it shows a **TRAIN
 
 ## Adding another state
 
-State and distributor rules are tables like any other (`VIC.RULES`, `VIC.DNSP.<id>`). To add a state, add its
-`<STATE>.RULES` and distributor tables in `src/data/tables.ts`, add the state to the project `site.state` type
-and the Setup screen, and add its distributors. The engine reads rules through `Builder.rule()`, which checks the
-distributor table first and then the state table.
+States are data. Add an entry to `JURISDICTIONS` in `src/data/jurisdictions.ts` (name, Service and Installation
+Rules, regulator, certificate, distributors). The rule tables `<STATE>.RULES` and `<STATE>.DNSP.<id>` are generated
+from it, and the Setup screen, quick calculators, references and report pick the state up automatically. The engine
+reads rules through `Builder.rule()`, which checks the distributor table first, then the state table. New South Wales
+is included as a worked template. The full steps are in [docs/adding-a-state.md](docs/adding-a-state.md).

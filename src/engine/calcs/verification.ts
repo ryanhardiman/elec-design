@@ -2,13 +2,14 @@
 import { Builder, fmt, round } from '../builder';
 import { ALPHA_CU_20, RHO_CU_20 } from '../physics';
 import { EDITION_NOTE, MissingData } from '../types';
+import { jurisdiction } from '../../data/jurisdictions';
 import type { CalcContext, CalcResult } from '../types';
 import type { CircuitTest } from '../project';
 
 export const VERIFY_REFS = [
   { standard: 'AS/NZS 3000', ref: 'Section 8 – verification: visual inspection and mandatory tests', note: EDITION_NOTE },
   { standard: 'AS/NZS 3017', ref: 'Verification test methods, instruments and measured-value tables', note: EDITION_NOTE },
-  { standard: 'Energy Safe Victoria', ref: 'Certificate of Electrical Safety – record of tests' },
+  { standard: '{REGULATOR}', ref: '{CERTIFICATE} – record of tests' },
 ];
 
 export interface VerifyCircuitInput {
@@ -136,7 +137,7 @@ export function runVerifyInstallation(ctx: CalcContext, x: { mecOhm?: number; ir
       b.line({ label: 'Insulation resistance – whole installation', substitution: `${x.irInstallationMOhm} MΩ ${iOk ? '≥' : '<'} ${min} MΩ`, value: iOk ? 'PASS' : 'FAIL' });
       if (!iOk) ok = false;
     }
-    b.flag({ severity: 'info', code: 'test-visual', message: 'Record the visual inspection and the Certificate of Electrical Safety as required by Energy Safe Victoria.' });
+    b.flag({ severity: 'info', code: 'test-visual', message: `Record the visual inspection and issue the ${jurisdiction(ctx.state).certificate} as ${jurisdiction(ctx.state).regulator} requires.` });
     return b.result(ok, { recorded: x.mecOhm != null || x.irInstallationMOhm != null });
   } catch (e) {
     if (e instanceof MissingData) return b.missing(e, { recorded: true });

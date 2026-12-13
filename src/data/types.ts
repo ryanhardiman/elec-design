@@ -26,6 +26,7 @@ export type StandardId =
   | 'AS5139'
   | 'NCC'
   | 'VIC_SIR'
+  | 'NSW_SIR'
   | 'DNSP'
   | 'CER';
 

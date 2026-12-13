@@ -18,7 +18,7 @@ export interface HotWaterInput {
 
 export const HW_REFS = [
   { standard: 'AS/NZS 3000', ref: 'Appendix C – water heater allowances; Clause 2.5 – coordination', note: EDITION_NOTE },
-  { standard: 'Victorian SIR / distributor', ref: 'Controlled-load (off-peak) supply arrangements' },
+  { standard: '{SIR} / distributor', ref: 'Controlled-load (off-peak) supply arrangements' },
   { standard: 'Manufacturer', ref: 'Water heater circuit requirements, boost element' },
 ];
 

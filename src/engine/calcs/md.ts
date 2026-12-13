@@ -14,7 +14,7 @@ const TC1 = 'AS3000.TC1';
 export const MD_REFS: ClauseRef[] = [
   { standard: 'AS/NZS 3000', ref: 'Clause 2.2.2 – Maximum demand', note: EDITION_NOTE },
   { standard: 'AS/NZS 3000', ref: 'Appendix C, Table C1 (single domestic, per phase) and notes', note: EDITION_NOTE },
-  { standard: 'Victorian SIR', ref: 'Single-phase supply limits (distributor dependent)' },
+  { standard: '{SIR}', ref: 'Single-phase supply limits (distributor dependent)' },
 ];
 
 const COOKING_KINDS: LoadKind[] = ['oven', 'cooktop', 'range'];
@@ -297,7 +297,7 @@ export function runMaxDemand(ctx: CalcContext, input: MdInput): CalcResult<MdOut
       const limit = b.rule('single_phase_max_A', 'single-phase MD limit');
       out.singlePhaseLimitA = limit;
       if (limit == null) {
-        b.flag({ severity: 'warn', code: 'no-sp-limit', message: 'Single-phase MD limit not entered (Victorian SIR / distributor). The supply check was skipped.' });
+        b.flag({ severity: 'warn', code: 'no-sp-limit', message: 'Single-phase MD limit not entered (Service and Installation Rules / distributor). The supply check was skipped.' });
       } else if (heaviest.totalA > limit) {
         ok = false;
         const ev = input.loads.find((l) => l.kind === 'ev' && l.dlmAllowanceA == null);

@@ -156,7 +156,7 @@ function sectionCapacity(ctx: CalcContext, s: Section, designA: number | null, m
   const b = new Builder(ctx, 'calc.mains', s.name, [
     ...CCC_REFS,
     { standard: 'AS/NZS 3000', ref: 'Clause 2.2.2 and consumer mains / submains requirements of Section 3', note: EDITION_NOTE },
-    { standard: 'Victorian SIR', ref: 'Consumer mains minimum size and type (distributor dependent)' },
+    { standard: '{SIR}', ref: 'Consumer mains minimum size and type (distributor dependent)' },
   ]);
   try {
     if (designA == null) throw new MissingData('calc.md', 'maximum demand could not be calculated');

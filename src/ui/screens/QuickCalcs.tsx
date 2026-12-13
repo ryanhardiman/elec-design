@@ -10,7 +10,7 @@ import { runVd } from '../../engine/calcs/vd';
 import type { VdInput } from '../../engine/calcs/vd';
 import type { Load } from '../../engine/project';
 import type { CalcContext, CalcResult } from '../../engine/types';
-import { DNSP_NAMES_LIST } from '../../data/tables';
+import { JURISDICTIONS, jurisdiction, type StateId } from '../../data/jurisdictions';
 import { useDataProvider } from '../../store/hooks';
 import { CableEditor, RouteEditor } from '../components/CableRoute';
 import { ResultView } from '../components/ResultView';
@@ -647,9 +647,14 @@ function Res({ r, children }: { r: CalcResult; children: ReactNode }) {
 export function QuickCalcs() {
   const { calcId } = useParams();
   const [mode, setMode] = useState<DataMode>('licensed');
+  const [state, setState] = useState<StateId>('VIC');
   const [dnsp, setDnsp] = useState('powercor');
   const data = useDataProvider(mode);
-  const ctx: CalcContext = { data, state: 'VIC', distributorId: dnsp };
+  const ctx: CalcContext = { data, state, distributorId: dnsp };
+  const changeState = (s: StateId) => {
+    setState(s);
+    setDnsp(jurisdiction(s).distributors[0].id);
+  };
 
   if (!calcId || !QUICK_CALC_IDS.includes(calcId)) {
     return (
@@ -703,12 +708,15 @@ export function QuickCalcs() {
           </>
         }
       >
-        <div className="mb-3 grid grid-cols-2 gap-3 sm:max-w-md">
+        <div className="mb-3 grid grid-cols-2 gap-3 sm:max-w-xl sm:grid-cols-3">
           <Field label="Data">
             <Select value={mode} onChange={setMode} options={[{ value: 'licensed', label: 'Entered Standards data' }, { value: 'training', label: 'Training values' }]} />
           </Field>
+          <Field label="State">
+            <Select value={state} onChange={changeState} options={JURISDICTIONS.map((x) => ({ value: x.id, label: x.status === 'template' ? `${x.id} (template)` : x.id }))} />
+          </Field>
           <Field label="Distributor">
-            <Select value={dnsp} onChange={setDnsp} options={DNSP_NAMES_LIST.map((d) => ({ value: d.id, label: d.name }))} />
+            <Select value={dnsp} onChange={setDnsp} options={jurisdiction(state).distributors.map((d) => ({ value: d.id, label: d.name }))} />
           </Field>
         </div>
         <Comp ctx={ctx} />

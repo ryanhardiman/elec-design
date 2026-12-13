@@ -26,7 +26,7 @@ export interface PhaseOutput {
 
 export const PHASE_REFS = [
   { standard: 'AS/NZS 3000', ref: 'Appendix C – maximum demand per phase', note: EDITION_NOTE },
-  { standard: 'Victorian SIR', ref: 'Balancing of load across phases (distributor dependent)' },
+  { standard: '{SIR}', ref: 'Balancing of load across phases (distributor dependent)' },
 ];
 
 const PH: Phase[] = ['L1', 'L2', 'L3'];

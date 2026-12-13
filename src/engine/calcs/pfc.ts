@@ -44,12 +44,12 @@ export function runPfc(ctx: CalcContext, input: PfcInput): CalcResult<PfcOutput>
   const b = new Builder(ctx, 'calc.pfc', `Prospective fault current – ${input.location}`, [
     { standard: 'AS/NZS 3000', ref: 'Clause 2.5.4 – protection against short-circuit current; Clause 2.3 switchgear ratings', note: EDITION_NOTE },
     { standard: 'AS/NZS 3008.1.1', ref: 'Section 5 – short-circuit performance (I²t ≤ K²S²)', note: EDITION_NOTE },
-    { standard: 'Victorian SIR / distributor', ref: 'Declared fault level at the point of supply' },
+    { standard: '{SIR} / distributor', ref: 'Declared fault level at the point of supply' },
   ]);
   try {
     const U0 = 230;
     const fl = input.faultLevelkA ?? b.rule('fault_level_kA', 'declared fault level');
-    if (fl == null) throw new MissingData('VIC.RULES', 'fault level at the point of supply has not been entered (site or distributor value)');
+    if (fl == null) throw new MissingData(`${ctx.state}.RULES`, 'fault level at the point of supply has not been entered (site or distributor value)');
     const zSrc = U0 / (fl * 1000);
     b.line({ label: 'Source impedance', formula: 'Z_src = U₀ / I_pf,POS', substitution: `230 / ${fl * 1000}`, value: round(zSrc, 4), unit: 'Ω', note: `declared ${fl} kA` });
     const k = input.xOverR ?? b.rule('source_x_r', 'source X/R ratio');

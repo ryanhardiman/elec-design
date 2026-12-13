@@ -18,7 +18,7 @@ export interface EvOutput {
 export function runEv(ctx: CalcContext, input: EvInput): CalcResult<EvOutput> {
   const b = new Builder(ctx, 'calc.ev', 'EV charger load', [
     { standard: 'AS/NZS 3000', ref: 'Appendix C (EV allowance) and EV charging clauses', note: EDITION_NOTE },
-    { standard: 'Victorian SIR / distributor', ref: 'EV charging and load-management requirements' },
+    { standard: '{SIR} / distributor', ref: 'EV charging and load-management requirements' },
   ]);
   const i = input.phases === 3 ? input.powerW / (Math.sqrt(3) * 400) : input.powerW / 230;
   b.line({

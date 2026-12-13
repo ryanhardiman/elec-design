@@ -1,6 +1,7 @@
 // Engine result types. The engine is pure TypeScript: no UI, browser or storage imports.
 import type { DataProvider } from '../data/resolve';
 import type { Cell, DataStatus } from '../data/types';
+import type { StateId } from '../data/jurisdictions';
 
 export interface WorkingLine {
   label: string;
@@ -63,7 +64,7 @@ export interface CalcResult<O = unknown> {
 
 export interface CalcContext {
   data: DataProvider;
-  state: 'VIC';
+  state: StateId;
   distributorId?: string;
 }
 

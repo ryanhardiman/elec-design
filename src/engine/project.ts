@@ -1,6 +1,7 @@
 // Project (design) data model. Pure data – stored by the UI, read by the engine.
 import type { InsulationCondition, NccZoneKind, RcdType } from '../data/catalogue';
 import type { DataMode } from '../data/resolve';
+import type { StateId } from '../data/jurisdictions';
 import type { ProjectPatch } from './types';
 
 export type Phase = 'L1' | 'L2' | 'L3';
@@ -223,7 +224,7 @@ export interface Project {
   schemaVersion: 1;
   name: string;
   client: { name: string; contact?: string };
-  site: { address: string; suburb: string; postcode: string; state: 'VIC' };
+  site: { address: string; suburb: string; postcode: string; state: StateId };
   distributorId: string;
   supply: {
     phases: 1 | 3;

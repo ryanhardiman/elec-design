@@ -1,5 +1,6 @@
 import type { Cell, Row } from '../data/types';
 import { MissingData } from './types';
+import { jurisdiction } from '../data/jurisdictions';
 import type { CalcContext, CalcResult, ClauseRef, DataLookup, Flag, WorkingLine } from './types';
 
 /** Collects working, lookups and flags while a calculation runs. */
@@ -12,7 +13,12 @@ export class Builder {
     public calcId: string,
     public title: string,
     public references: ClauseRef[] = [],
-  ) {}
+  ) {
+    // State-specific names in references: {SIR} and {REGULATOR}.
+    const j = jurisdiction(ctx.state);
+    const sub = (x: string) => x.replace('{SIR}', j.sirShort).replace('{REGULATOR}', j.regulator).replace('{CERTIFICATE}', j.certificate);
+    this.references = references.map((r) => ({ ...r, standard: sub(r.standard), ref: sub(r.ref) }));
+  }
 
   line(l: WorkingLine) {
     this.working.push(l);

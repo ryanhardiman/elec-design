@@ -6,6 +6,7 @@
 import type { Row, TableData } from '../types';
 import { AMBIENT_AIR_COLS, AMBIENT_GROUND_COLS, CABLE_TYPES, CONDUIT_NOMINAL_MM, CONDUIT_TYPES, GROUPING_ARRANGEMENTS, GROUPING_MAX_COLS, NCC_CONTROLS, RCD_CATEGORIES } from '../catalogue';
 import { tableDef } from '../tables';
+import { JURISDICTIONS } from '../jurisdictions';
 import { copperResistance } from '../../engine/physics';
 
 const EDITION = 'TRAINING – not a Standard';
@@ -155,7 +156,7 @@ export const TRAINING_PACK: TableData[] = [
   ]),
   ...CABLE_TYPES.map((ct) => pack(`AS3008.VC.${ct.id}`, vcRows(ct.id))),
   pack('AS3008.R', rRows),
-  pack('VIC.RULES', [
+  ...JURISDICTIONS.map((j) => pack(`${j.id}.RULES`, [
     { rule: 'single_phase_max_A', value: 100, unit: 'A', ref: 'ITV' },
     { rule: 'service_fuse_A', value: 100, unit: 'A', ref: 'ITV' },
     { rule: 'cm_min_size_mm2', value: 16, unit: 'mm²', ref: 'ITV' },
@@ -164,7 +165,7 @@ export const TRAINING_PACK: TableData[] = [
     { rule: 'source_x_r', value: 1, unit: '', ref: 'ITV' },
     { rule: 'zext_ohm', value: 0.3, unit: 'Ω', ref: 'ITV' },
     { rule: 'phase_imbalance_max_pct', value: 10, unit: '%', ref: 'ITV' },
-  ]),
+  ])),
   pack('AS5033.RULES', [
     { rule: 'v_domestic_max', value: 600, unit: 'V', ref: 'ITV' },
     { rule: 'k_isc', value: 1.25, unit: '', ref: 'ITV' },

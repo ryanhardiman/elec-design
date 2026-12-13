@@ -329,3 +329,13 @@ Each stage ends with a usable app, passing tests and an updated README.
 - Completion tests live on the project (`tests`) and are checked by `calc.verification` against `AS3000.VERIFY` and the design's Z_s,max. They are not a design step, so untested circuits don't count as incomplete design checks.
 - Accepting a design stores a snapshot (`lastCheck`): every check result, key numbers (MD, I_z, VD %, Z_s, fault current) and a fingerprint of each table the design uses (edition, status, hash of values). The project and the project list compare the snapshot with the current data and flag "needs re-check".
 - Saving a table under a new edition keeps the previous edition in the table's `history` (last five), and clears the verified status.
+
+---
+
+## Stage 6 notes
+
+- `src/data/jurisdictions.ts` is the state registry. `STANDARDS` gets a `<ID>_SIR` entry per state. `<ID>.RULES` and `<ID>.DNSP.<distributor>` tables are generated per state, and are optional while the state's `status` is `'template'`.
+- `CalcContext.state` and `Project.site.state` are typed `StateId`. `Builder` replaces `{SIR}`, `{REGULATOR}` and `{CERTIFICATE}` in calculation references with the state's names.
+- Setup filters distributors by state and resets the distributor when the state changes. Quick calculators have a state select. The report and disclaimers name the state's rules.
+- NSW is added as a template (Ausgrid, Endeavour Energy, Essential Energy) with blank rule tables. In licensed mode its supply checks show as incomplete until the NSW SIR values are entered. The training pack gives every state the same ‡ITV rule values.
+- Tests: `tests/engine/stage6.test.ts`. Guide: `docs/adding-a-state.md`.

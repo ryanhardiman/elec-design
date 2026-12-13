@@ -117,4 +117,4 @@ export function RefLink({ calcId, children }: { calcId: string; children?: React
 }
 
 export const DISCLAIMER =
-  'This app is a design aid. It does not replace the electrician’s own judgement, the published Australian/New Zealand Standards, the National Construction Code, the Victorian Service & Installation Rules or distributor requirements. Results depend on the table values entered: check that they come from the current edition of each Standard before relying on them. The person certifying the installation remains responsible for compliance.';
+  'This app is a design aid. It does not replace the electrician’s own judgement, the published Australian/New Zealand Standards, the National Construction Code, the Service & Installation Rules of the relevant state or distributor requirements. Results depend on the table values entered: check that they come from the current edition of each Standard before relying on them. The person certifying the installation remains responsible for compliance.';

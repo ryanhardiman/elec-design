@@ -1,9 +1,16 @@
-import { DNSP_NAMES_LIST, STANDARDS } from '../../../data/tables';
+import { STANDARDS } from '../../../data/tables';
+import { JURISDICTIONS, jurisdiction, type StateId } from '../../../data/jurisdictions';
 import { Card, Field, NumberInput, Select, TextInput } from '../../components/ui';
 import type { ProjectProps } from './ProjectLayout';
 
 export function Setup({ project: p, update }: ProjectProps) {
   const set = (patch: Partial<typeof p>) => update({ ...p, ...patch });
+  const j = jurisdiction(p.site.state);
+  const setState = (state: StateId) => {
+    const next = jurisdiction(state);
+    const keep = next.distributors.some((d) => d.id === p.distributorId);
+    update({ ...p, site: { ...p.site, state }, distributorId: keep ? p.distributorId : next.distributors[0].id });
+  };
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Project and client">
@@ -32,11 +39,16 @@ export function Setup({ project: p, update }: ProjectProps) {
       <Card title="Supply">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="State">
-            <Select value={p.site.state} onChange={() => undefined} options={[{ value: 'VIC', label: 'Victoria' }]} />
+            <Select value={p.site.state} onChange={setState} options={JURISDICTIONS.map((x) => ({ value: x.id, label: x.status === 'template' ? `${x.name} (template)` : x.name }))} />
           </Field>
           <Field label="Distributor">
-            <Select value={p.distributorId} onChange={(v) => set({ distributorId: v })} options={DNSP_NAMES_LIST.map((d) => ({ value: d.id, label: d.name }))} />
+            <Select value={p.distributorId} onChange={(v) => set({ distributorId: v })} options={j.distributors.map((d) => ({ value: d.id, label: d.name }))} />
           </Field>
+          {j.status === 'template' && (
+            <p className="rounded bg-amber-50 p-2 text-sm text-amber-900 sm:col-span-2">
+              {j.name} is a template: its rule and distributor tables start empty and its state-specific requirements have not been reviewed. Supply checks show as incomplete until you enter values from the current {j.sirName}.
+            </p>
+          )}
           <Field label="Supply type">
             <Select value={p.supply.phases} onChange={(v) => set({ supply: { ...p.supply, phases: v } })} options={[{ value: 1, label: 'Single phase' }, { value: 3, label: 'Three phase' }]} />
           </Field>

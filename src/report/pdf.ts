@@ -2,7 +2,8 @@
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import type { DataProvider } from '../data/resolve';
-import { STANDARDS, DNSP_NAMES_LIST } from '../data/tables';
+import { STANDARDS } from '../data/tables';
+import { distributorName, jurisdiction } from '../data/jurisdictions';
 import type { DesignResult, DesignStep } from '../engine/pipeline';
 import type { Project } from '../engine/project';
 import type { CalcResult, Flag } from '../engine/types';
@@ -39,9 +40,9 @@ export interface TableUsed {
   status: string;
 }
 
-export const REPORT_DISCLAIMER =
+export const reportDisclaimer = (state: string) =>
   'This report is a design aid. It does not replace the electrician’s own judgement or the published Standards, the NCC, ' +
-  'the Victorian Service & Installation Rules or distributor requirements. Table values come from the data entered by the user ' +
+  `the ${jurisdiction(state).sirName} or distributor requirements. Table values come from the data entered by the user ` +
   'from their own licensed copies (or the illustrative training pack), at the editions listed in this report. The person ' +
   'relying on this report must check that those editions are current and that the values are correct before designing or ' +
   'installing.';
@@ -183,7 +184,7 @@ export function buildReport(project: Project, design: DesignResult, data: DataPr
     para('TRAINING DATA – NOT FOR DESIGN. This report uses illustrative values that are not from any Standard.', 10, 'bold', TONE.fail, 2);
     y += 3;
   }
-  const dnsp = DNSP_NAMES_LIST.find((d) => d.id === project.distributorId)?.name ?? project.distributorId;
+  const dnsp = distributorName(project.site.state, project.distributorId);
   const cm = project.sections.find((s) => s.kind === 'consumer_mains');
   table(
     ['Item', 'Details'],
@@ -369,7 +370,7 @@ export function buildReport(project: Project, design: DesignResult, data: DataPr
 
   // ---- 7. Disclaimer and declaration ----
   heading('Disclaimer');
-  para(REPORT_DISCLAIMER, 8.5);
+  para(reportDisclaimer(project.site.state), 8.5);
   heading('Designer');
   ensure(30);
   para(`Name: ${details.userName || '______________________'}    Licence: ${details.licenceNo || '__________'}    REC: ${details.recNo || '__________'}`, 9);

@@ -14,7 +14,7 @@ export function runMainSwitch(ctx: CalcContext, input: ProtectionInput): CalcRes
   const b = new Builder(ctx, 'calc.protection', 'Main switch', [
     { standard: 'AS/NZS 3000', ref: 'Clause 2.3 – main switches', note: EDITION_NOTE },
     { standard: 'AS/NZS 3000', ref: 'Clause 2.5 – protection against overcurrent', note: EDITION_NOTE },
-    { standard: 'Victorian SIR', ref: 'Main switch type, rating and coordination with the service fuse (distributor dependent)' },
+    { standard: '{SIR}', ref: 'Main switch type, rating and coordination with the service fuse (distributor dependent)' },
   ]);
   try {
     if (input.maxDemandA == null) throw new MissingData('calc.md', 'maximum demand not available (step 1)');

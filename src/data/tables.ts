@@ -1,5 +1,6 @@
 // Table definitions (structure only). No Standards values here.
-import type { ColumnDef, Row, StandardInfo, TableDef } from './types';
+import type { ColumnDef, Row, StandardId, StandardInfo, TableDef } from './types';
+import { JURISDICTIONS } from './jurisdictions';
 import {
   AMBIENT_AIR_COLS,
   AMBIENT_GROUND_COLS,
@@ -25,7 +26,7 @@ export const STANDARDS: StandardInfo[] = [
   { id: 'AS5033', name: 'AS/NZS 5033 PV arrays', defaultEdition: '2021 (with amendments)', notes: '' },
   { id: 'AS5139', name: 'AS/NZS 5139 Battery systems', defaultEdition: '2019', notes: '' },
   { id: 'NCC', name: 'National Construction Code – Housing Provisions', defaultEdition: 'NCC 2022', notes: 'Free from the ABCB.' },
-  { id: 'VIC_SIR', name: 'Victorian Service & Installation Rules', defaultEdition: 'Current edition', notes: 'Free from the distributors.' },
+  ...JURISDICTIONS.map((j) => ({ id: `${j.id}_SIR` as StandardId, name: j.sirName, defaultEdition: 'Current edition', notes: j.status === 'template' ? 'Template state – not yet reviewed.' : 'Free from the distributors.' })),
   { id: 'DNSP', name: 'Distributor technical requirements', defaultEdition: 'Current', notes: '' },
   { id: 'CER', name: 'Clean Energy Regulator / Solar Accreditation Australia scheme rules', defaultEdition: 'Current', notes: 'Scheme rules, not a Standard.' },
 ];
@@ -197,14 +198,8 @@ function ambientDef(kind: 'air' | 'ground'): TableDef {
   };
 }
 
-export const DNSP_NAMES_LIST = [
-  { id: 'powercor', name: 'Powercor' },
-  { id: 'citipower', name: 'CitiPower' },
-  { id: 'united_energy', name: 'United Energy' },
-  { id: 'jemena', name: 'Jemena' },
-  { id: 'ausnet', name: 'AusNet Services' },
-];
-const DNSP_NAMES: Record<string, string> = Object.fromEntries(DNSP_NAMES_LIST.map((d) => [d.id, d.name]));
+/** Victorian distributors (kept for older imports; use jurisdiction(state).distributors). */
+export const DNSP_NAMES_LIST = JURISDICTIONS[0].distributors;
 
 export const TABLE_DEFS: TableDef[] = [
   {
@@ -467,31 +462,34 @@ export const TABLE_DEFS: TableDef[] = [
   rulesTableDef('AS4777.RULES', 'AS4777_1', 'AS/NZS 4777.1 – AC voltage rise', 'Inverter AC voltage rise limit', AS4777_RULES, ['calc.pv']),
   rulesTableDef('CER.RULES', 'CER', 'Scheme rules for PV system design (array/inverter ratio)', 'PV scheme rules', CER_RULES, ['calc.pv']),
   rulesTableDef('AS5139.RULES', 'AS5139', 'AS/NZS 5139 – battery DC cable and protection sizing', 'Battery system factors', AS5139_RULES, ['calc.battery'], true),
-  {
-    key: 'VIC.RULES',
-    standardId: 'VIC_SIR',
-    source: 'Victorian Service & Installation Rules',
-    title: 'Victoria – supply rules (all distributors)',
-    description: 'State-wide values. A distributor table overrides any value it fills in.',
-    columns: rulesColumns,
-    templateRows: rulesTemplate(SUPPLY_RULES),
-    usedBy: ['calc.md', 'calc.mains', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.pv', 'calc.phase-balance'],
-    dependsOn: ['edition', 'distributor'],
-  },
-  ...DNSP_NAMES_LIST.map(({ id: d }): TableDef =>
-    ({
-      key: `VIC.DNSP.${d}`,
-      standardId: 'DNSP',
-      source: 'Distributor technical requirements / SIR distributor-specific sections',
-      title: `Distributor overrides – ${DNSP_NAMES[d]}`,
-      description: 'Fill in only values that differ from, or are not given in, the state-wide rules.',
+  ...JURISDICTIONS.flatMap((j): TableDef[] => [
+    {
+      key: `${j.id}.RULES`,
+      standardId: `${j.id}_SIR` as StandardId,
+      source: j.sirName,
+      title: `${j.name} – supply rules (all distributors)`,
+      description: `State-wide values. A distributor table overrides any value it fills in.${j.status === 'template' ? ' TEMPLATE STATE – not yet reviewed.' : ''}`,
       columns: rulesColumns,
       templateRows: rulesTemplate(SUPPLY_RULES),
-      usedBy: ['calc.md', 'calc.mains'],
-      dependsOn: ['distributor'],
-      optional: true,
-    }),
-  ),
+      usedBy: ['calc.md', 'calc.mains', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.pv', 'calc.phase-balance'],
+      dependsOn: ['edition', 'distributor'],
+      optional: j.status === 'template',
+    },
+    ...j.distributors.map(
+      (d): TableDef => ({
+        key: `${j.id}.DNSP.${d.id}`,
+        standardId: 'DNSP',
+        source: `Distributor technical requirements / ${j.sirShort} distributor-specific sections`,
+        title: `Distributor overrides – ${d.name} (${j.id})`,
+        description: 'Fill in only values that differ from, or are not given in, the state-wide rules.',
+        columns: rulesColumns,
+        templateRows: rulesTemplate(SUPPLY_RULES),
+        usedBy: ['calc.md', 'calc.mains'],
+        dependsOn: ['distributor'],
+        optional: true,
+      }),
+    ),
+  ]),
 ];
 
 export function tableDef(key: string): TableDef | undefined {
