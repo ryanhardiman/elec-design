@@ -7,6 +7,13 @@ import type { CccInput } from './calcs/ccc';
 import { runMaxDemand } from './calcs/md';
 import type { MdOutput } from './calcs/md';
 import { VD_REFS, computeVd } from './calcs/vd';
+import { conductorR, earthSize } from './calcs/conductors';
+import { runEfli } from './calcs/efli';
+import type { UpstreamLoop } from './calcs/efli';
+import { runPfc } from './calcs/pfc';
+import { runBonding, runEarthing } from './calcs/earthing';
+import type { EarthItem } from './calcs/earthing';
+import { runMainSwitch } from './calcs/protection';
 import type { VdInput } from './calcs/vd';
 import type { Circuit, Load, Project, Section } from './project';
 import { applianceCurrent, loadKind } from './project';
@@ -39,18 +46,20 @@ export interface DesignResult {
     maxDemandA: number | null;
   };
   /** Design current and VD totals per circuit, for the schedule. */
-  circuits: Record<string, { designA: number | null; izA: number | null; vdV: number | null; runningPct: number | null }>;
+  circuits: Record<string, { designA: number | null; izA: number | null; vdV: number | null; runningPct: number | null; zsOhm?: number | null; zsMaxOhm?: number | null; earthMm2?: number | null }>;
+  /** Prospective fault current at each board, A. */
+  boards: Record<string, { ipfA: number | null }>;
 }
 
 export const STEP_DEFS = [
   { n: 1, id: 'md', title: 'Maximum demand', calcRef: 'calc.md', available: true },
   { n: 2, id: 'mains', title: 'Consumer mains and submains', calcRef: 'calc.mains', available: true },
-  { n: 3, id: 'protection', title: 'Main switch and protective devices', calcRef: 'calc.protection', available: false },
+  { n: 3, id: 'protection', title: 'Main switch and protective devices', calcRef: 'calc.protection', available: true },
   { n: 4, id: 'cables', title: 'Final subcircuit cable sizing', calcRef: 'calc.ccc', available: true },
   { n: 5, id: 'vd', title: 'Voltage drop and running totals', calcRef: 'calc.vd', available: true },
-  { n: 6, id: 'efli', title: 'Earth fault loop impedance', calcRef: 'calc.efli', available: false },
-  { n: 7, id: 'pfc', title: 'Prospective fault current', calcRef: 'calc.pfc', available: false },
-  { n: 8, id: 'earthing', title: 'Earthing and bonding', calcRef: 'calc.earthing', available: false },
+  { n: 6, id: 'efli', title: 'Earth fault loop impedance', calcRef: 'calc.efli', available: true },
+  { n: 7, id: 'pfc', title: 'Prospective fault current', calcRef: 'calc.pfc', available: true },
+  { n: 8, id: 'earthing', title: 'Earthing and bonding', calcRef: 'calc.earthing', available: true },
   { n: 9, id: 'rcd', title: 'RCD allocation', calcRef: 'calc.rcd', available: false },
   { n: 10, id: 'conduit', title: 'Conduit fill', calcRef: 'calc.conduit', available: false },
   { n: 11, id: 'ncc', title: 'NCC lighting power density', calcRef: 'calc.ncc-lighting', available: false },
@@ -342,14 +351,135 @@ export function runDesign(project: Project, data: DataProvider): DesignResult {
     step('vd').items.push({ id: c.id, label: `${c.number} ${c.description}`, result: r.result });
   }
 
+  // Step 3 – main switch
+  const ms = project.mainSwitch ?? { ratingA: 100 };
+  step('protection').items.push({
+    id: 'ms',
+    label: `Main switch ${ms.ratingA} A`,
+    result: runMainSwitch(ctx, { maxDemandA: mdA, mainSwitchA: ms.ratingA, serviceFuseA: project.supply.serviceFuseA }),
+  });
+
+  // Step 6 – earth fault loop impedance
+  const zb = new Builder(ctx, 'calc.efli', '');
+  const zExt = project.supply.zExtOhm ?? zb.rule('zext_ohm', 'external loop impedance');
+  const upstreamFor = (boardId: string): { loops: UpstreamLoop[]; b: Builder } | null => {
+    const b = new Builder(ctx, 'calc.efli', '');
+    try {
+      const loops = pathToBoard(project, boardId).map((s) => {
+        const t = cableType(s.cable.typeId)?.ratingTempC ?? 75;
+        const rph = conductorR(b, s.cable.sizeMm2, t);
+        if (s.kind === 'consumer_mains') return { name: s.name, ohm: (2 * s.route.lengthM * rph) / 1000 };
+        const pe = earthSize(b, s.cable).mm2;
+        return { name: s.name, ohm: (s.route.lengthM * (rph + conductorR(b, pe, t))) / 1000 };
+      });
+      return { loops, b };
+    } catch (e) {
+      if (e instanceof MissingData) return null;
+      throw e;
+    }
+  };
+  for (const c of project.circuits) {
+    const eb = new Builder(ctx, 'calc.efli', '');
+    let earth: number | null = null;
+    try {
+      earth = earthSize(eb, c.cable).mm2;
+    } catch (e) {
+      if (!(e instanceof MissingData)) throw e;
+      step('efli').items.push({ id: c.id, label: `${c.number} ${c.description}`, result: new Builder(ctx, 'calc.efli', c.description).missing(e, {}) });
+      continue;
+    }
+    const up = upstreamFor(c.boardId);
+    const r = runEfli(
+      ctx,
+      {
+        device: c.device,
+        cableTypeId: c.cable.typeId,
+        phaseMm2: c.cable.sizeMm2,
+        earthMm2: earth,
+        lengthM: c.route.lengthM,
+        zExtOhm: up ? zExt : null,
+        upstream: up?.loops ?? [],
+        circuitId: c.id,
+      },
+      `${c.number} ${c.description}`,
+    );
+    r.working.unshift({ label: 'Earth conductor', value: earth, unit: 'mm²', note: c.cable.earthMm2 != null ? 'stated' : 'from cable data / Table 5.1' });
+    r.lookups.push(...eb.lookups, ...zb.lookups, ...(up?.b.lookups ?? []));
+    const o = r.outputs as { zsOhm: number | null; zsMaxOhm: number | null };
+    circuitsOut[c.id] = { ...circuitsOut[c.id], zsOhm: o.zsOhm, zsMaxOhm: o.zsMaxOhm, earthMm2: earth };
+    step('efli').items.push({ id: c.id, label: `${c.number} ${c.description}`, result: r });
+  }
+
+  // Step 7 – prospective fault current per board
+  const boardsOut: DesignResult['boards'] = {};
+  for (const board of project.boards) {
+    const path = pathToBoard(project, board.id).map((s) => ({ name: s.name, sizeMm2: s.cable.sizeMm2, lengthM: s.route.lengthM }));
+    const onBoard = project.circuits.filter((c) => c.boardId === board.id);
+    const devices = [
+      ...(board.id === 'msb' ? [{ label: `Main switch ${ms.ratingA} A`, breakingkA: ms.shortCircuitkA, patch: (kA: number) => ({ target: 'project' as const, id: '', changes: { 'mainSwitch.shortCircuitkA': kA } }) }] : []),
+      ...onBoard.map((c) => ({
+        label: `${c.number} ${c.device.type} ${c.device.ratingA} A`,
+        breakingkA: c.device.breakingkA ?? 6,
+        patch: (kA: number) => ({ target: 'circuit' as const, id: c.id, changes: { 'device.breakingkA': kA } }),
+      })),
+    ];
+    const r = runPfc(ctx, {
+      location: board.name,
+      faultLevelkA: project.supply.faultLevelkA ?? null,
+      xOverR: project.supply.xOverR ?? null,
+      path,
+      devices,
+      cables: onBoard.map((c) => ({ label: `${c.number} ${c.description}`, cableTypeId: c.cable.typeId, sizeMm2: c.cable.sizeMm2, letThroughA2s: c.device.letThroughA2s })),
+    });
+    if (onBoard.some((c) => c.device.breakingkA == null)) {
+      r.flags.push({ severity: 'info', code: 'default-6kA', message: 'Devices without a stated short-circuit rating are taken as 6 kA – enter the actual rating on the circuit.' });
+    }
+    boardsOut[board.id] = { ipfA: (r.outputs as { ipfA: number | null }).ipfA };
+    step('pfc').items.push({ id: board.id, label: board.name, result: r });
+  }
+
+  // Step 8 – earthing and bonding
+  {
+    const cm = project.sections.find((s) => s.kind === 'consumer_mains');
+    const ib = new Builder(ctx, 'calc.earthing', '');
+    const items: EarthItem[] = [];
+    let missing: MissingData | null = null;
+    try {
+      for (const s of project.sections.filter((x) => x.kind === 'submain')) {
+        const e = earthSize(ib, s.cable);
+        items.push({ label: s.name, activeMm2: s.cable.sizeMm2, earthMm2: e.mm2, how: e.how, patch: (mm2) => ({ target: 'section', id: s.id, changes: { 'cable.earthMm2': mm2 } }) });
+      }
+      for (const c of project.circuits) {
+        const e = earthSize(ib, c.cable);
+        items.push({ label: `${c.number} ${c.description}`, activeMm2: c.cable.sizeMm2, earthMm2: e.mm2, how: e.how, patch: (mm2) => ({ target: 'circuit', id: c.id, changes: { 'cable.earthMm2': mm2 } }) });
+      }
+    } catch (e) {
+      if (!(e instanceof MissingData)) throw e;
+      missing = e;
+    }
+    if (!cm) {
+      const nb = new Builder(ctx, 'calc.earthing', 'Earthing');
+      step('earthing').items.push({ id: 'earthing', label: 'Earthing conductors', result: nb.missing(new MissingData('project', 'no consumer mains defined'), {}) });
+    } else if (missing) {
+      step('earthing').items.push({ id: 'earthing', label: 'Earthing conductors', result: new Builder(ctx, 'calc.earthing', 'Earthing').missing(missing, {}) });
+    } else {
+      const r = runEarthing(ctx, { consumerMainsMm2: cm.cable.sizeMm2, mecMm2: project.earthing?.mecMm2, items });
+      r.lookups.push(...ib.lookups);
+      step('earthing').items.push({ id: 'earthing', label: 'Earthing conductors', result: r });
+    }
+    step('earthing').items.push({ id: 'bonding', label: 'Equipotential bonding', result: runBonding(ctx, { bondMm2: project.earthing?.bondMm2, parts: project.earthing?.bondedParts ?? [] }) });
+  }
+
   // Summary
   const all = steps.flatMap((s) => s.items.map((i) => i.result));
   const flags = all.flatMap((r) => r.flags);
   return {
     steps,
     circuits: circuitsOut,
+    boards: boardsOut,
     summary: {
-      fails: flags.filter((f) => f.severity === 'fail' && f.code !== 'missing-data').length,
+      /** Number of checks (results) that fail. */
+      fails: all.filter((r) => r.ok === false).length,
       warns: flags.filter((f) => f.severity === 'warn').length,
       incomplete: all.filter((r) => r.ok === null).length,
       unverifiedLookups: all.flatMap((r) => r.lookups).filter((l) => l.status !== 'verified').length,

@@ -73,6 +73,21 @@ export function Setup({ project: p, update }: ProjectProps) {
             />
           </Field>
         </div>
+        <h3 className="mb-2 mt-4 text-sm font-semibold">Site values from the distributor (blank = distributor default from Standards data)</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Fault level at point of supply (kA)">
+            <NumberInput value={p.supply.faultLevelkA} onChange={(v) => set({ supply: { ...p.supply, faultLevelkA: v } })} />
+          </Field>
+          <Field label="Source X/R ratio" hint="Blank and no distributor value = treated as purely reactive (conservative)">
+            <NumberInput value={p.supply.xOverR} onChange={(v) => set({ supply: { ...p.supply, xOverR: v } })} />
+          </Field>
+          <Field label="External loop impedance Z_ext (Ω)" hint="Declared by the distributor or measured">
+            <NumberInput value={p.supply.zExtOhm} onChange={(v) => set({ supply: { ...p.supply, zExtOhm: v } })} />
+          </Field>
+          <Field label="Service fuse (A)">
+            <NumberInput value={p.supply.serviceFuseA} onChange={(v) => set({ supply: { ...p.supply, serviceFuseA: v } })} />
+          </Field>
+        </div>
         {p.supply.phases === 3 && <p className="mt-2 text-xs text-amber-700">Three-phase phase balancing arrives in stage 4. Maximum demand is already calculated per phase.</p>}
       </Card>
 

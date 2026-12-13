@@ -488,10 +488,10 @@ L_max = (0.8 × 230 × 2.5 × 2.5)/(200 × 0.0225 × 5) = 1150/22.5 = **51.1 m**
 
 EV circuit from DB-G, 32 A C-curve, 6 mm² active / 2.5 mm² earth: I_a = 320 A;
 L_max = (0.8 × 230 × 6 × 2.5)/(320 × 0.0225 × 8.5) = 2760/61.2 = **45.1 m** ≥ 5 m ✓ – **but** the 0.8 assumption
-may not hold at a sub-board. Full method: ‡ITV Z_ext at MSB = 0.30 Ω; consumer mains are part of the supply
+may not hold at a sub-board. Full method: ‡ITV Z_ext at the point of supply = 0.30 Ω; consumer mains are part of the supply
 loop (active + neutral via MEN): 2 × 4 × 0.879/1000 = 0.007 Ω; submain 10/4 mm² (‡ITV earth size)
 18 × (2.198 + 5.496)/1000 = 0.138 Ω; EV circuit 5 × (3.665 + 8.793)/1000 = 0.062 Ω.
-Z_s = 0.30 + 0.007 + 0.138 + 0.062 = **0.507 Ω** ≤ 230/320 = 0.719 Ω ✓.
+Z_s = 0.30 + 0.007 + 0.138 + 0.062 = **0.508 Ω** (0.5078 unrounded) ≤ 230/320 = 0.719 Ω ✓.
 
 **Common mistakes.**
 - Using the simplified L_max for circuits fed from a sub-board without checking the submain's share of the loop.
@@ -976,7 +976,7 @@ All Standard-derived values are ‡ITV. The point is to show how results flow fr
 | 3 Main switch / devices | MD; service fuse | `calc.protection` | 100 A main switch; per-circuit I_N in schedule | ✓ |
 | 4 Final subcircuit cables | I_N per circuit; install method | `calc.ccc` | GPO 2.5 mm² rerouted clear of batts (20.28 A) | ✗ → ✓ |
 | 5 Voltage drop | Steps 2, 2b, 4 sizes & lengths | `calc.vd` running totals | Worst point kitchen GPO 9.07 V (3.94 %) – total ✓, final share ⚠ | ✓ / ⚠ |
-| 6 Loop impedance | Sizes, lengths, device curves | `calc.efli` | GPO L_max 51.1 m; EV Z_s 0.507 Ω ≤ 0.719 Ω | ✓ |
+| 6 Loop impedance | Sizes, lengths, device curves | `calc.efli` | GPO L_max 51.1 m; EV Z_s 0.508 Ω ≤ 0.719 Ω | ✓ |
 | 7 Fault current | DNSP fault level, mains | `calc.pfc` | 8.46 kA at MSB → 10 kA devices or cascade | ✗ → fix |
 | 8 Earthing/bonding | Mains size 25 mm² | `calc.earthing`, `calc.bonding` | MEC per Table 5.1 (‡10 mm²); bond ‡4 mm² | ✓ |
 | 9 RCDs | Circuit list | `calc.rcd` | RCBO per circuit; EV RCD type per charger | ✓ |
@@ -996,7 +996,7 @@ All Standard-derived values are ‡ITV. The point is to show how results flow fr
 | 12 | Ducted AC | MSB | RCBO | C | 25 | own 30 mA | 4 TPS | 15 | ‡ | 3.42 | 1.78 | ‡ |
 | 14 | Inverter AC | MSB | per mfr | C | 32 | per mfr | 6 TPS | 12 | ‡ | rise 1.82 | rise 0.86 | ‡ |
 | 15 | Submain DB-G | MSB | MCB | C | 40 | at DB-G | 10 2C+E | 18 | 45.6 | 3.17 | 1.67 | – |
-| G1 | EV charger | DB-G | RCBO (type per charger) | C | 32 | own | 6 TPS | 5 | ‡ | 1.17 | 2.18 | Z_s 0.507 Ω ✓ |
+| G1 | EV charger | DB-G | RCBO (type per charger) | C | 32 | own | 6 2C+E X-90 | 5 | ‡ | 1.17 | 2.18 | Z_s 0.508 Ω ✓ |
 
 (‡ = to be calculated by the app once real table data is entered.)
 

@@ -35,7 +35,7 @@ export function Design({ project, design, applyFix }: ProjectProps) {
                   to={`/p/${project.id}/design/${s.id}`}
                   className={`flex items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-sm ${s.id === current.id ? 'bg-blue-100 font-semibold text-blue-900' : 'hover:bg-slate-100'} ${s.available ? '' : 'text-slate-400'}`}
                 >
-                  <span className={`inline-block h-2.5 w-2.5 rounded-full ${DOT[st]}`} />
+                  <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${DOT[st]}`} />
                   {s.n}. {s.title}
                 </Link>
               </li>

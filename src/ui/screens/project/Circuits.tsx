@@ -13,6 +13,7 @@ function CircuitCard({ c, props }: { c: Circuit; props: ProjectProps }) {
   const unassigned = p.loads.filter((l) => !l.circuitId);
   const cableRes = design.steps.find((s) => s.id === 'cables')!.items.find((i) => i.id === c.id);
   const vdRes = design.steps.find((s) => s.id === 'vd')!.items.find((i) => i.id === c.id);
+  const efliRes = design.steps.find((s) => s.id === 'efli')!.items.find((i) => i.id === c.id);
   const out = design.circuits[c.id];
 
   return (
@@ -25,10 +26,10 @@ function CircuitCard({ c, props }: { c: Circuit; props: ProjectProps }) {
           </span>
         </span>
         <span className="flex gap-1 text-xs">
-          {[cableRes?.result, vdRes?.result].map((r, i) =>
+          {[cableRes?.result, vdRes?.result, efliRes?.result].map((r, i) =>
             r ? (
               <span key={i} className={`rounded px-1.5 py-0.5 font-semibold ${r.ok === false ? 'bg-red-600 text-white' : r.ok === null ? 'bg-slate-200' : r.flags.some((f) => f.severity === 'warn') ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>
-                {i === 0 ? 'Cable' : 'VD'} {r.ok === false ? '✗' : r.ok === null ? '?' : '✓'}
+                {['Cable', 'VD', 'Z_s'][i]} {r.ok === false ? '✗' : r.ok === null ? '?' : '✓'}
               </span>
             ) : null,
           )}
@@ -59,6 +60,12 @@ function CircuitCard({ c, props }: { c: Circuit; props: ProjectProps }) {
           </Field>
           <Field label="Rating I_N (A)">
             <Select value={c.device.ratingA} onChange={(v) => set({ ...c, device: { ...c.device, ratingA: v } })} options={DEVICE_RATINGS_A.map((x) => ({ value: x as number, label: `${x} A` }))} />
+          </Field>
+          <Field label="Short-circuit rating (kA)" hint="Blank = 6 kA assumed">
+            <NumberInput value={c.device.breakingkA} onChange={(v) => set({ ...c, device: { ...c.device, breakingkA: v } })} />
+          </Field>
+          <Field label="Let-through I²t (A²s)" hint="Optional, from the manufacturer">
+            <NumberInput value={c.device.letThroughA2s} onChange={(v) => set({ ...c, device: { ...c.device, letThroughA2s: v } })} />
           </Field>
           <CableEditor cable={c.cable} onChange={(cable) => set({ ...c, cable })} />
           <RouteEditor route={c.route} onChange={(route) => set({ ...c, route })} />
@@ -104,6 +111,7 @@ function CircuitCard({ c, props }: { c: Circuit; props: ProjectProps }) {
 
         {cableRes && <ResultView result={cableRes.result} title="Step 4 – cable sizing" onFix={applyFix} />}
         {vdRes && <ResultView result={vdRes.result} title="Step 5 – voltage drop" onFix={applyFix} />}
+        {efliRes && <ResultView result={efliRes.result} title="Step 6 – earth fault loop impedance" onFix={applyFix} />}
 
         <div className="flex gap-2">
           <Button small onClick={() => update({ ...p, circuits: [...p.circuits, { ...structuredClone(c), id: newId('c'), number: `${c.number}a`, description: `${c.description} (copy)` }] })}>

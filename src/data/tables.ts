@@ -7,6 +7,9 @@ import {
   GROUPING_ARRANGEMENTS,
   GROUPING_MAX_COLS,
   INSTALL_METHODS,
+  MCB_CURVES,
+  SIZES_MM2,
+  ZS_TABLE_RATINGS,
 } from './catalogue';
 
 export const STANDARDS: StandardInfo[] = [
@@ -71,6 +74,12 @@ const rulesColumns: ColumnDef[] = [
 export const AS3000_RULES: RuleDef[] = [
   { id: 'vd_limit_pct', label: 'Voltage drop limit, point of supply to any point', unit: '%' },
   { id: 'vd_limit_onsite_tx_pct', label: 'Voltage drop limit where supplied from an on-site transformer', unit: '%' },
+  { id: 'lmax_voltage_factor', label: 'Appendix B max-length formula: fraction of U₀ assumed available at the circuit origin', unit: '' },
+  { id: 'rho_fault', label: 'Appendix B max-length formula: copper resistivity at fault temperature', unit: 'Ω·mm²/m' },
+  { id: 'disconnect_final_s', label: 'Max disconnection time – final subcircuits (socket outlets / hand-held)', unit: 's' },
+  { id: 'disconnect_other_s', label: 'Max disconnection time – other circuits (e.g. submains)', unit: 's' },
+  { id: 'mec_min_mm2', label: 'Minimum main earthing conductor size (copper)', unit: 'mm²' },
+  { id: 'bond_min_mm2', label: 'Minimum equipotential bonding conductor size (copper)', unit: 'mm²' },
 ];
 
 export const SUPPLY_RULES: RuleDef[] = [
@@ -79,6 +88,8 @@ export const SUPPLY_RULES: RuleDef[] = [
   { id: 'cm_min_size_mm2', label: 'Minimum consumer mains conductor size (copper)', unit: 'mm²' },
   { id: 'fault_level_kA', label: 'Declared prospective fault level at the point of supply', unit: 'kA' },
   { id: 'export_limit_kW', label: 'Inverter export limit per phase without further assessment', unit: 'kW' },
+  { id: 'source_x_r', label: 'Supply X/R ratio at the point of supply (for fault-current calculation)', unit: '' },
+  { id: 'zext_ohm', label: 'External earth fault loop impedance at the point of supply (if declared)', unit: 'Ω' },
 ];
 
 function rulesTemplate(rules: RuleDef[]): Row[] {
@@ -184,7 +195,7 @@ export const TABLE_DEFS: TableDef[] = [
     description: 'Limits used by the calculations.',
     columns: rulesColumns,
     templateRows: rulesTemplate(AS3000_RULES),
-    usedBy: ['calc.vd'],
+    usedBy: ['calc.vd', 'calc.efli', 'calc.earthing', 'calc.bonding'],
     dependsOn: ['edition'],
   },
   ...CABLE_TYPES.map(cccDef),
@@ -233,9 +244,86 @@ export const TABLE_DEFS: TableDef[] = [
       { id: 'x', label: 'Reactance X', type: 'number', unit: 'mΩ/m' },
     ],
     templateRows: [1, 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120].map((s) => ({ size_mm2: s, r_75: null, r_90: null, x: null })),
-    usedBy: ['calc.vd'],
+    usedBy: ['calc.vd', 'calc.efli', 'calc.pfc'],
     dependsOn: ['edition'],
     optional: true,
+  },
+  {
+    key: 'DEVICES.CURVES',
+    standardId: 'AS3000',
+    source: 'AS/NZS IEC 60898.1 instantaneous tripping ranges, or the manufacturer’s data',
+    title: 'Circuit-breaker instantaneous trip ranges',
+    description: 'Multiples of I_N bounding the instantaneous (magnetic) trip band. The upper value sets I_a for loop impedance checks.',
+    columns: [
+      { id: 'curve', label: 'Curve', type: 'string', key: true },
+      { id: 'i_min_multiple', label: 'Lower multiple of I_N', type: 'number' },
+      { id: 'i_max_multiple', label: 'Upper multiple of I_N (I_a)', type: 'number' },
+    ],
+    templateRows: MCB_CURVES.map((c) => ({ curve: c, i_min_multiple: null, i_max_multiple: null })),
+    usedBy: ['calc.efli'],
+    dependsOn: ['edition'],
+  },
+  {
+    key: 'AS3000.TB1',
+    standardId: 'AS3000',
+    source: 'Appendix B – maximum earth fault-loop impedance table (e.g. Table B1)',
+    title: 'Maximum earth fault-loop impedance Z_s (circuit breakers)',
+    description: 'Optional. If entered, the table value is used as the limit; otherwise the app uses Z_s,max = U₀ / I_a from the trip ranges.',
+    columns: [
+      { id: 'curve', label: 'Curve', type: 'string', key: true },
+      { id: 'rating_a', label: 'Rating', type: 'number', unit: 'A', key: true },
+      { id: 'zs_max', label: 'Max Z_s', type: 'number', unit: 'Ω' },
+    ],
+    templateRows: MCB_CURVES.flatMap((c) => ZS_TABLE_RATINGS.map((r) => ({ curve: c, rating_a: r, zs_max: null }))),
+    usedBy: ['calc.efli'],
+    dependsOn: ['edition'],
+    optional: true,
+  },
+  {
+    key: 'AS3000.T5_1',
+    standardId: 'AS3000',
+    source: 'Section 5 – earthing conductor size table (e.g. Table 5.1), copper',
+    title: 'Earthing conductor sizes',
+    description: 'Minimum copper earthing conductor size for each active conductor size (main earthing conductor and protective earthing conductors).',
+    columns: [
+      { id: 'active_mm2', label: 'Active conductor', type: 'number', unit: 'mm²', key: true },
+      { id: 'earth_mm2', label: 'Minimum earthing conductor', type: 'number', unit: 'mm²' },
+    ],
+    templateRows: SIZES_MM2.map((s) => ({ active_mm2: s, earth_mm2: null })),
+    usedBy: ['calc.earthing'],
+    dependsOn: ['edition'],
+  },
+  {
+    key: 'AS3008.K',
+    standardId: 'AS3008_1_1',
+    source: 'Section 5 – short-circuit performance, constant K for copper conductors',
+    title: 'Short-circuit constant K (copper)',
+    description: 'K for the insulation type, between normal operating and short-circuit limiting temperatures.',
+    columns: [
+      { id: 'insulation', label: 'Insulation', type: 'string', key: true },
+      { id: 'k', label: 'K', type: 'number', unit: 'A·s½/mm²' },
+    ],
+    templateRows: [
+      { insulation: 'PVC', k: null },
+      { insulation: 'XLPE', k: null },
+    ],
+    usedBy: ['calc.pfc', 'calc.earthing'],
+    dependsOn: ['edition'],
+  },
+  {
+    key: 'MFR.EARTH_SIZE',
+    standardId: 'AS3008_1_1',
+    source: 'Cable manufacturer data (multicore cable construction)',
+    title: 'Integral earth size of multicore cables',
+    description: 'Size of the earth conductor inside each multicore cable (e.g. flat TPS 2C+E). Used when a circuit does not state its earth size.',
+    columns: [
+      { id: 'cable', label: 'Cable type', type: 'string', key: true },
+      { id: 'active_mm2', label: 'Active size', type: 'number', unit: 'mm²', key: true },
+      { id: 'earth_mm2', label: 'Earth size', type: 'number', unit: 'mm²' },
+    ],
+    templateRows: CABLE_TYPES.filter((c) => c.form === 'multicore').flatMap((c) => c.sizes.map((s) => ({ cable: c.id, active_mm2: s, earth_mm2: null }))),
+    usedBy: ['calc.efli', 'calc.earthing'],
+    dependsOn: [],
   },
   {
     key: 'VIC.RULES',
@@ -245,7 +333,7 @@ export const TABLE_DEFS: TableDef[] = [
     description: 'State-wide values. A distributor table overrides any value it fills in.',
     columns: rulesColumns,
     templateRows: rulesTemplate(SUPPLY_RULES),
-    usedBy: ['calc.md', 'calc.mains'],
+    usedBy: ['calc.md', 'calc.mains', 'calc.protection', 'calc.efli', 'calc.pfc'],
     dependsOn: ['edition', 'distributor'],
   },
   ...DNSP_NAMES_LIST.map(({ id: d }): TableDef =>

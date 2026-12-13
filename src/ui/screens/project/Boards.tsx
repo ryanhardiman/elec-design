@@ -27,6 +27,10 @@ export function Boards({ project: p, update, design, applyFix }: ProjectProps) {
     update({ ...p, boards: p.boards.filter((b) => b.id !== id), sections: p.sections.filter((s) => s.toBoardId !== id) });
   };
   const mainsItems = design.steps.find((s) => s.id === 'mains')!.items;
+  const stepItems = (id: string) => design.steps.find((s) => s.id === id)!.items;
+  const ms = p.mainSwitch ?? { ratingA: 100, shortCircuitkA: 6 };
+  const earthing = p.earthing ?? { bondedParts: [] };
+  const [part, setPart] = useState('');
 
   return (
     <div className="space-y-4">
@@ -81,6 +85,70 @@ export function Boards({ project: p, update, design, applyFix }: ProjectProps) {
           </div>
         </Card>
       ))}
+      <Card title="Main switch">
+        <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+          <Field label="Rating (A)">
+            <NumberInput value={ms.ratingA} onChange={(v) => update({ ...p, mainSwitch: { ...ms, ratingA: v ?? 0 } })} />
+          </Field>
+          <Field label="Short-circuit rating (kA)">
+            <NumberInput value={ms.shortCircuitkA} onChange={(v) => update({ ...p, mainSwitch: { ...ms, shortCircuitkA: v } })} />
+          </Field>
+        </div>
+        <div className="mt-3 space-y-2">
+          {stepItems('protection').map((i) => (
+            <ResultView key={i.id} result={i.result} title={`Step 3 – ${i.label}`} onFix={applyFix} />
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Fault current at each board">
+        <div className="space-y-2">
+          {stepItems('pfc').map((i) => (
+            <ResultView key={i.id} result={i.result} title={`Step 7 – ${i.label}${design.boards[i.id]?.ipfA != null ? ` (${(design.boards[i.id].ipfA! / 1000).toFixed(2)} kA)` : ''}`} onFix={applyFix} />
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Earthing and bonding">
+        <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+          <Field label="Main earthing conductor (mm²)" hint="Blank = required size">
+            <NumberInput value={earthing.mecMm2} onChange={(v) => update({ ...p, earthing: { ...earthing, mecMm2: v } })} />
+          </Field>
+          <Field label="Bonding conductor (mm²)" hint="Blank = minimum size">
+            <NumberInput value={earthing.bondMm2} onChange={(v) => update({ ...p, earthing: { ...earthing, bondMm2: v } })} />
+          </Field>
+        </div>
+        <div className="mt-3 text-sm">
+          <div className="mb-1 font-medium">Parts to bond</div>
+          <ul className="mb-2 flex flex-wrap gap-1">
+            {(earthing.bondedParts ?? []).map((x, i) => (
+              <li key={i} className="flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-xs">
+                {x}
+                <button className="text-red-700" onClick={() => update({ ...p, earthing: { ...earthing, bondedParts: (earthing.bondedParts ?? []).filter((_, j) => j !== i) } })}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-2 sm:max-w-md">
+            <input className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm" placeholder="e.g. Metallic water pipe" value={part} onChange={(e) => setPart(e.target.value)} />
+            <Button
+              onClick={() => {
+                if (!part.trim()) return;
+                update({ ...p, earthing: { ...earthing, bondedParts: [...(earthing.bondedParts ?? []), part.trim()] } });
+                setPart('');
+              }}
+            >
+              Add
+            </Button>
+          </div>
+        </div>
+        <div className="mt-3 space-y-2">
+          {stepItems('earthing').map((i) => (
+            <ResultView key={i.id} result={i.result} title={`Step 8 – ${i.label}`} onFix={applyFix} />
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }

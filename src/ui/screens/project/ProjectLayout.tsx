@@ -39,7 +39,8 @@ export function ProjectLayout() {
   if (project === undefined || !design) return <p className="text-sm text-slate-600">Loading…</p>;
 
   const applyFix = (f: Fix) => {
-    if (f.patch) update(applyPatch(project, f.patch));
+    const all = [...(f.patch ? [f.patch] : []), ...(f.patches ?? [])];
+    if (all.length) update(all.reduce((p, x) => applyPatch(p, x), project));
   };
   const props: ProjectProps = { project, update, design, applyFix };
   const s = design.summary;

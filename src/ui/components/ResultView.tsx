@@ -33,7 +33,7 @@ export function ResultView({ result, title, onFix, defaultOpen = false }: { resu
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <span className="text-xs text-slate-600">Suggested fix:</span>
                     {f.fixes.map((fx, j) =>
-                      fx.patch && onFix ? (
+                      (fx.patch || fx.patches) && onFix ? (
                         <Button key={j} small kind="primary" onClick={() => onFix(fx)}>
                           {fx.label}
                         </Button>

@@ -11,13 +11,16 @@ export function CableEditor({ cable, onChange }: { cable: CableSpec; onChange: (
           value={cable.typeId}
           onChange={(v) => {
             const sizes = cableType(v)!.sizes;
-            onChange({ typeId: v, sizeMm2: sizes.includes(cable.sizeMm2) ? cable.sizeMm2 : sizes[0] });
+            onChange({ ...cable, typeId: v, sizeMm2: sizes.includes(cable.sizeMm2) ? cable.sizeMm2 : sizes[0] });
           }}
           options={CABLE_TYPES.map((c) => ({ value: c.id, label: c.name }))}
         />
       </Field>
       <Field label="Size (mm²)">
         <Select value={cable.sizeMm2} onChange={(v) => onChange({ ...cable, sizeMm2: v })} options={ct.sizes.map((s) => ({ value: s, label: String(s) }))} />
+      </Field>
+      <Field label="Earth size (mm²)" hint={ct.form === 'multicore' ? 'Blank = cable’s integral earth' : 'Blank = Table 5.1 minimum'}>
+        <NumberInput value={cable.earthMm2} onChange={(v) => onChange({ ...cable, earthMm2: v })} />
       </Field>
     </>
   );

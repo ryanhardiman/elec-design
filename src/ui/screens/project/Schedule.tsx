@@ -34,6 +34,10 @@ export function Schedule({ project: p, design }: ProjectProps) {
         const feeder = p.sections.find((s) => s.toBoardId === b.id);
         return (
           <Card key={b.id} title={`${b.name}${b.location ? ` – ${b.location}` : ''}`}>
+            <p className="mb-1 text-xs text-slate-600">
+              Prospective fault current: {design.boards[b.id]?.ipfA != null ? `${(design.boards[b.id].ipfA! / 1000).toFixed(2)} kA` : '—'}
+              {b.id === 'msb' && p.mainSwitch && ` · Main switch ${p.mainSwitch.ratingA} A, ${p.mainSwitch.shortCircuitkA ?? '—'} kA`}
+            </p>
             {feeder && feeder.kind === 'submain' && (
               <p className="mb-2 text-xs text-slate-600">
                 Fed by {feeder.name}: {feeder.cable.sizeMm2} mm² {cableType(feeder.cable.typeId)?.name}, {feeder.route.lengthM} m, {feeder.deviceRatingA ?? '—'} A
@@ -43,7 +47,7 @@ export function Schedule({ project: p, design }: ProjectProps) {
               <table className="w-full text-left text-xs sm:text-sm">
                 <thead className="text-slate-500">
                   <tr>
-                    {['Cct', 'Description', 'Device', 'I_N (A)', 'Cable', 'Length (m)', 'I_B (A)', 'I_z (A)', 'V_d (V)', 'Total VD %'].map((h) => (
+                    {['Cct', 'Description', 'Device', 'I_N (A)', 'kA', 'Cable', 'Earth', 'Length (m)', 'I_B (A)', 'I_z (A)', 'V_d (V)', 'Total VD %', 'Z_s (Ω)', 'Z_s max (Ω)'].map((h) => (
                       <th key={h} className="whitespace-nowrap py-1 pr-3 font-medium">
                         {h}
                       </th>
@@ -53,7 +57,7 @@ export function Schedule({ project: p, design }: ProjectProps) {
                 <tbody>
                   {cs.map((c) => {
                     const o = design.circuits[c.id];
-                    const bad = (o?.izA != null && o.izA < c.device.ratingA) || (o?.runningPct != null && o.runningPct > 5);
+                    const bad = (o?.izA != null && o.izA < c.device.ratingA) || (o?.runningPct != null && o.runningPct > 5) || (o?.zsOhm != null && o.zsMaxOhm != null && o.zsOhm > o.zsMaxOhm);
                     return (
                       <tr key={c.id} className={`border-t border-slate-100 ${bad ? 'bg-red-50' : ''}`}>
                         <td className="py-1 pr-3 font-semibold">{c.number}</td>
@@ -62,14 +66,18 @@ export function Schedule({ project: p, design }: ProjectProps) {
                           {c.device.type} {c.device.curve}
                         </td>
                         <td className="pr-3">{c.device.ratingA}</td>
+                        <td className="pr-3">{c.device.breakingkA ?? 6}</td>
                         <td className="whitespace-nowrap pr-3">
                           {c.cable.sizeMm2} mm² {cableType(c.cable.typeId)?.name.split(',')[0]}
                         </td>
+                        <td className="pr-3">{o?.earthMm2 ?? '—'}</td>
                         <td className="pr-3">{c.route.lengthM}</td>
                         <td className="pr-3 font-mono">{n(o?.designA)}</td>
                         <td className="pr-3 font-mono">{n(o?.izA)}</td>
                         <td className="pr-3 font-mono">{n(o?.vdV)}</td>
                         <td className="pr-3 font-mono">{n(o?.runningPct)}</td>
+                        <td className="pr-3 font-mono">{n(o?.zsOhm, 3)}</td>
+                        <td className="pr-3 font-mono">{n(o?.zsMaxOhm, 3)}</td>
                       </tr>
                     );
                   })}
@@ -80,7 +88,7 @@ export function Schedule({ project: p, design }: ProjectProps) {
         );
       })}
       <p className="text-xs text-slate-500">
-        RCD allocation, loop impedance and fault current columns are added in later stages. {DISCLAIMER}
+        RCD allocation is added in stage 3. {DISCLAIMER}
       </p>
     </div>
   );

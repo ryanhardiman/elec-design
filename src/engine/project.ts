@@ -56,6 +56,8 @@ export interface Load {
 export interface CableSpec {
   typeId: string;
   sizeMm2: number;
+  /** Protective earth size. Blank: the multicore cable's integral earth (manufacturer table), or the Table 5.1 minimum for single-core. */
+  earthMm2?: number;
 }
 
 export interface Route {
@@ -90,7 +92,15 @@ export interface Circuit {
   boardId: string;
   number: string;
   description: string;
-  device: { type: 'MCB' | 'RCBO' | 'fuse'; curve: 'B' | 'C' | 'D'; ratingA: number };
+  device: {
+    type: 'MCB' | 'RCBO' | 'fuse';
+    curve: 'B' | 'C' | 'D';
+    ratingA: number;
+    /** Rated short-circuit (breaking) capacity, kA. */
+    breakingkA?: number;
+    /** Manufacturer let-through energy at the fault level, A²s (optional). */
+    letThroughA2s?: number;
+  };
   cable: CableSpec;
   route: Route;
   phase: Phase;
@@ -110,7 +120,14 @@ export interface Project {
     service: 'overhead' | 'underground';
     pointOfSupply: 'attachment' | 'pit' | 'pole' | 'other';
     msbLocation: string;
+    /** Overrides of the distributor values, if known for this site. */
+    faultLevelkA?: number;
+    xOverR?: number;
+    zExtOhm?: number;
+    serviceFuseA?: number;
   };
+  mainSwitch?: { ratingA: number; shortCircuitkA?: number };
+  earthing?: { mecMm2?: number; bondMm2?: number; bondedParts?: string[] };
   editions: Record<string, string>;
   dataMode: DataMode;
   rooms: Room[];
@@ -167,6 +184,8 @@ export function newProject(partial: Partial<Project> = {}): Project {
       },
     ],
     circuits: [],
+    mainSwitch: { ratingA: 100, shortCircuitkA: 6 },
+    earthing: { bondedParts: [] },
     settings: { vdSplit: { mains: 1, submains: 1.5, final: 2.5 }, socketLoadModel: 'end', vdMethod: 'table' },
     notes: '',
     createdAt: now,

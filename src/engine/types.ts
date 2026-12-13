@@ -31,6 +31,8 @@ export interface ProjectPatch {
 export interface Fix {
   label: string;
   patch?: ProjectPatch;
+  /** Several changes applied together (e.g. every device on a board). */
+  patches?: ProjectPatch[];
 }
 
 export interface Flag {

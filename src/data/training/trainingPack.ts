@@ -85,12 +85,37 @@ const rRows: Row[] = [1, 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120].map((s
   x: null,
 }));
 
+/** ‡ITV minimum earthing conductor size by active size. */
+const earthByActive: Record<number, number> = { 1: 1, 1.5: 1.5, 2.5: 2.5, 4: 2.5, 6: 2.5, 10: 4, 16: 6, 25: 10, 35: 10, 50: 16, 70: 25, 95: 25, 120: 35 };
+/** ‡ITV integral earth size of multicore cables. */
+const integralEarth: Record<number, number> = { 1: 1, 1.5: 1.5, 2.5: 2.5, 4: 2.5, 6: 2.5, 10: 4, 16: 6, 25: 10, 35: 10 };
+
 export const TRAINING_PACK: TableData[] = [
   pack('AS3000.TC1', tc1),
   pack('AS3000.RULES', [
     { rule: 'vd_limit_pct', value: 5, unit: '%', ref: 'ITV' },
     { rule: 'vd_limit_onsite_tx_pct', value: 7, unit: '%', ref: 'ITV' },
+    { rule: 'lmax_voltage_factor', value: 0.8, unit: '', ref: 'ITV' },
+    { rule: 'rho_fault', value: 0.0225, unit: 'Ω·mm²/m', ref: 'ITV' },
+    { rule: 'disconnect_final_s', value: 0.4, unit: 's', ref: 'ITV' },
+    { rule: 'disconnect_other_s', value: 5, unit: 's', ref: 'ITV' },
+    { rule: 'mec_min_mm2', value: 6, unit: 'mm²', ref: 'ITV' },
+    { rule: 'bond_min_mm2', value: 4, unit: 'mm²', ref: 'ITV' },
   ]),
+  pack('DEVICES.CURVES', [
+    { curve: 'B', i_min_multiple: 3, i_max_multiple: 5 },
+    { curve: 'C', i_min_multiple: 5, i_max_multiple: 10 },
+    { curve: 'D', i_min_multiple: 10, i_max_multiple: 20 },
+  ]),
+  pack('AS3000.T5_1', Object.entries(earthByActive).map(([a, e]) => ({ active_mm2: Number(a), earth_mm2: e }))),
+  pack('AS3008.K', [
+    { insulation: 'PVC', k: 115 },
+    { insulation: 'XLPE', k: 143 },
+  ]),
+  pack(
+    'MFR.EARTH_SIZE',
+    CABLE_TYPES.filter((c) => c.form === 'multicore').flatMap((c) => c.sizes.map((a) => ({ cable: c.id, active_mm2: a, earth_mm2: integralEarth[a] }))),
+  ),
   ...CABLE_TYPES.map((ct) => pack(`AS3008.CCC.${ct.id}`, cccRows(ct.id))),
   pack('AS3008.GROUPING', groupingRows),
   pack('AS3008.AMBIENT_AIR', ambientRows(AMBIENT_AIR_COLS, 40)),
@@ -107,5 +132,7 @@ export const TRAINING_PACK: TableData[] = [
     { rule: 'cm_min_size_mm2', value: 16, unit: 'mm²', ref: 'ITV' },
     { rule: 'fault_level_kA', value: 10, unit: 'kA', ref: 'ITV' },
     { rule: 'export_limit_kW', value: 5, unit: 'kW', ref: 'ITV' },
+    { rule: 'source_x_r', value: 1, unit: '', ref: 'ITV' },
+    { rule: 'zext_ohm', value: 0.3, unit: 'Ω', ref: 'ITV' },
   ]),
 ];

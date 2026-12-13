@@ -8,6 +8,8 @@ export interface CableType {
   name: string;
   /** Conductor temperature the ratings/voltage-drop values are entered at (insulation operating limit used). */
   ratingTempC: 75 | 90 | 110;
+  /** Insulation material – selects the short-circuit constant K. */
+  insulation: 'PVC' | 'XLPE';
   /** 'multicore' = actives + earth in one sheath; 'single' = single-core cables run together. */
   form: 'multicore' | 'single';
   sizes: readonly number[];
@@ -19,6 +21,7 @@ export const CABLE_TYPES: CableType[] = [
     id: 'TPS_V90',
     name: 'TPS 2C+E (flat), V-90',
     ratingTempC: 75,
+    insulation: 'PVC',
     form: 'multicore',
     sizes: [1, 1.5, 2.5, 4, 6, 10, 16],
     description: 'Flat thermoplastic-sheathed 2 core + earth. Usual final subcircuit cable.',
@@ -27,6 +30,7 @@ export const CABLE_TYPES: CableType[] = [
     id: '1C_DI_V90',
     name: 'Single-core double insulated, V-90',
     ratingTempC: 75,
+    insulation: 'PVC',
     form: 'single',
     sizes: [4, 6, 10, 16, 25, 35, 50],
     description: 'Single-core sheathed (double insulated) cables, e.g. consumer mains or submains.',
@@ -35,6 +39,7 @@ export const CABLE_TYPES: CableType[] = [
     id: '1C_X90',
     name: 'Single-core XLPE, X-90',
     ratingTempC: 90,
+    insulation: 'XLPE',
     form: 'single',
     sizes: [4, 6, 10, 16, 25, 35, 50, 70, 95],
     description: 'Single-core XLPE insulated, sheathed. Consumer mains / submains.',
@@ -43,6 +48,7 @@ export const CABLE_TYPES: CableType[] = [
     id: 'MC_X90',
     name: 'Circular 2C+E XLPE, X-90',
     ratingTempC: 90,
+    insulation: 'XLPE',
     form: 'multicore',
     sizes: [2.5, 4, 6, 10, 16, 25, 35],
     description: 'Circular multicore XLPE 2 core + earth. Submains.',
@@ -85,6 +91,9 @@ export const INSULATION_CONDITIONS = [
   { id: 'complete', name: 'Completely surrounded by thermal insulation' },
 ] as const;
 export type InsulationCondition = (typeof INSULATION_CONDITIONS)[number]['id'];
+
+export const MCB_CURVES = ['B', 'C', 'D'] as const;
+export const ZS_TABLE_RATINGS = [6, 10, 16, 20, 25, 32, 40, 50, 63] as const;
 
 export const DEVICE_RATINGS_A = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200] as const;
 

@@ -16,8 +16,13 @@ import { CableEditor, RouteEditor } from '../components/CableRoute';
 import { ResultView } from '../components/ResultView';
 import { Card, Field, NumberInput, Select, TrainingBanner } from '../components/ui';
 import { DEFAULT_ROUTE } from '../../engine/project';
+import { runEfli } from '../../engine/calcs/efli';
+import { runPfc } from '../../engine/calcs/pfc';
+import { runBonding, runEarthing } from '../../engine/calcs/earthing';
+import { runMainSwitch } from '../../engine/calcs/protection';
+import { CABLE_TYPES, cableType } from '../../data/catalogue';
 
-export const QUICK_CALC_IDS = ['calc.md', 'calc.cooking', 'calc.ccc', 'calc.vd', 'calc.ev'];
+export const QUICK_CALC_IDS = ['calc.md', 'calc.cooking', 'calc.ccc', 'calc.vd', 'calc.ev', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.earthing', 'calc.bonding'];
 
 const TITLES: Record<string, string> = {
   'calc.md': 'Maximum demand',
@@ -25,6 +30,11 @@ const TITLES: Record<string, string> = {
   'calc.ccc': 'Cable capacity with derating',
   'calc.vd': 'Voltage drop',
   'calc.ev': 'EV charger load',
+  'calc.protection': 'Main switch rating',
+  'calc.efli': 'Earth fault loop impedance and max length',
+  'calc.pfc': 'Prospective fault current',
+  'calc.earthing': 'Earthing conductor sizes',
+  'calc.bonding': 'Equipotential bonding',
 };
 
 function Grid({ children }: { children: ReactNode }) {
@@ -165,6 +175,152 @@ function EvCalc({ ctx }: { ctx: CalcContext }) {
   );
 }
 
+function ProtectionCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState<{ md?: number; ms?: number; fuse?: number }>({ md: 80, ms: 100 });
+  return (
+    <Res r={runMainSwitch(ctx, { maxDemandA: v.md ?? null, mainSwitchA: v.ms ?? 0, serviceFuseA: v.fuse })}>
+      <Grid>
+        <Field label="Maximum demand (A)">
+          <NumberInput value={v.md} onChange={(x) => setV({ ...v, md: x })} />
+        </Field>
+        <Field label="Main switch (A)">
+          <NumberInput value={v.ms} onChange={(x) => setV({ ...v, ms: x })} />
+        </Field>
+        <Field label="Service fuse (A)" hint="Blank = distributor value">
+          <NumberInput value={v.fuse} onChange={(x) => setV({ ...v, fuse: x })} />
+        </Field>
+      </Grid>
+    </Res>
+  );
+}
+
+function EfliCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState<{ curve: 'B' | 'C' | 'D'; rating: number; type: string; ph: number; pe: number; L: number; zext?: number; up?: number }>({
+    curve: 'C',
+    rating: 20,
+    type: 'TPS_V90',
+    ph: 2.5,
+    pe: 2.5,
+    L: 25,
+  });
+  const r = runEfli(ctx, {
+    device: { type: 'MCB', curve: v.curve, ratingA: v.rating },
+    cableTypeId: v.type,
+    phaseMm2: v.ph,
+    earthMm2: v.pe,
+    lengthM: v.L,
+    zExtOhm: v.zext ?? null,
+    upstream: v.up ? [{ name: 'Upstream (mains/submains)', ohm: v.up }] : [],
+  });
+  return (
+    <Res r={r}>
+      <Grid>
+        <Field label="Curve">
+          <Select value={v.curve} onChange={(x) => setV({ ...v, curve: x })} options={(['B', 'C', 'D'] as const).map((x) => ({ value: x, label: x }))} />
+        </Field>
+        <Field label="Rating (A)">
+          <NumberInput value={v.rating} onChange={(x) => setV({ ...v, rating: x ?? 0 })} />
+        </Field>
+        <Field label="Cable type">
+          <Select value={v.type} onChange={(x) => setV({ ...v, type: x })} options={CABLE_TYPES.map((c) => ({ value: c.id, label: c.name }))} />
+        </Field>
+        <Field label="Active (mm²)">
+          <NumberInput value={v.ph} onChange={(x) => setV({ ...v, ph: x ?? 0 })} />
+        </Field>
+        <Field label="Earth (mm²)">
+          <NumberInput value={v.pe} onChange={(x) => setV({ ...v, pe: x ?? 0 })} />
+        </Field>
+        <Field label="Length (m)">
+          <NumberInput value={v.L} onChange={(x) => setV({ ...v, L: x ?? 0 })} />
+        </Field>
+        <Field label="Z_ext (Ω)" hint="Blank = length method only">
+          <NumberInput value={v.zext} onChange={(x) => setV({ ...v, zext: x })} />
+        </Field>
+        <Field label="Upstream loop (Ω)" hint="Mains + submains, if any">
+          <NumberInput value={v.up} onChange={(x) => setV({ ...v, up: x })} />
+        </Field>
+      </Grid>
+    </Res>
+  );
+}
+
+function PfcCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState<{ fl?: number; xr?: number; size: number; L: number; kA?: number; type: string; csize: number; i2t?: number }>({ fl: 10, xr: 1, size: 25, L: 4, kA: 6, type: 'TPS_V90', csize: 2.5 });
+  const r = runPfc(ctx, {
+    location: 'Board',
+    faultLevelkA: v.fl ?? null,
+    xOverR: v.xr ?? null,
+    path: v.L > 0 ? [{ name: 'Consumer mains', sizeMm2: v.size, lengthM: v.L }] : [],
+    devices: v.kA != null ? [{ label: 'Device', breakingkA: v.kA }] : [],
+    cables: cableType(v.type) ? [{ label: 'Cable', cableTypeId: v.type, sizeMm2: v.csize, letThroughA2s: v.i2t }] : [],
+  });
+  return (
+    <Res r={r}>
+      <Grid>
+        <Field label="Fault level at point of supply (kA)">
+          <NumberInput value={v.fl} onChange={(x) => setV({ ...v, fl: x })} />
+        </Field>
+        <Field label="Source X/R">
+          <NumberInput value={v.xr} onChange={(x) => setV({ ...v, xr: x })} />
+        </Field>
+        <Field label="Consumer mains size (mm²)">
+          <NumberInput value={v.size} onChange={(x) => setV({ ...v, size: x ?? 0 })} />
+        </Field>
+        <Field label="Consumer mains length (m)">
+          <NumberInput value={v.L} onChange={(x) => setV({ ...v, L: x ?? 0 })} />
+        </Field>
+        <Field label="Device rating (kA)">
+          <NumberInput value={v.kA} onChange={(x) => setV({ ...v, kA: x })} />
+        </Field>
+        <Field label="Final cable type">
+          <Select value={v.type} onChange={(x) => setV({ ...v, type: x })} options={CABLE_TYPES.map((c) => ({ value: c.id, label: c.name }))} />
+        </Field>
+        <Field label="Final cable size (mm²)">
+          <NumberInput value={v.csize} onChange={(x) => setV({ ...v, csize: x ?? 0 })} />
+        </Field>
+        <Field label="Device let-through (A²s)">
+          <NumberInput value={v.i2t} onChange={(x) => setV({ ...v, i2t: x })} />
+        </Field>
+      </Grid>
+    </Res>
+  );
+}
+
+function EarthingCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState<{ cm: number; mec?: number; active: number; pe: number }>({ cm: 25, active: 10, pe: 4 });
+  return (
+    <Res r={runEarthing(ctx, { consumerMainsMm2: v.cm, mecMm2: v.mec, items: [{ label: 'Circuit / submain', activeMm2: v.active, earthMm2: v.pe, how: 'entered' }] })}>
+      <Grid>
+        <Field label="Consumer mains active (mm²)">
+          <NumberInput value={v.cm} onChange={(x) => setV({ ...v, cm: x ?? 0 })} />
+        </Field>
+        <Field label="Main earthing conductor (mm²)" hint="Blank = required size">
+          <NumberInput value={v.mec} onChange={(x) => setV({ ...v, mec: x })} />
+        </Field>
+        <Field label="Circuit active (mm²)">
+          <NumberInput value={v.active} onChange={(x) => setV({ ...v, active: x ?? 0 })} />
+        </Field>
+        <Field label="Circuit earth (mm²)">
+          <NumberInput value={v.pe} onChange={(x) => setV({ ...v, pe: x ?? 0 })} />
+        </Field>
+      </Grid>
+    </Res>
+  );
+}
+
+function BondingCalc({ ctx }: { ctx: CalcContext }) {
+  const [size, setSize] = useState<number | undefined>(4);
+  return (
+    <Res r={runBonding(ctx, { bondMm2: size, parts: [] })}>
+      <Grid>
+        <Field label="Bonding conductor (mm²)">
+          <NumberInput value={size} onChange={setSize} />
+        </Field>
+      </Grid>
+    </Res>
+  );
+}
+
 function Res({ r, children }: { r: CalcResult; children: ReactNode }) {
   return (
     <div className="space-y-3">
@@ -197,7 +353,18 @@ export function QuickCalcs() {
       </Card>
     );
   }
-  const Comp = { 'calc.md': MdCalc, 'calc.cooking': CookingCalc, 'calc.ccc': CccCalc, 'calc.vd': VdCalc, 'calc.ev': EvCalc }[calcId]!;
+  const Comp = {
+    'calc.md': MdCalc,
+    'calc.cooking': CookingCalc,
+    'calc.ccc': CccCalc,
+    'calc.vd': VdCalc,
+    'calc.ev': EvCalc,
+    'calc.protection': ProtectionCalc,
+    'calc.efli': EfliCalc,
+    'calc.pfc': PfcCalc,
+    'calc.earthing': EarthingCalc,
+    'calc.bonding': BondingCalc,
+  }[calcId]!;
   return (
     <div className="space-y-3">
       {mode === 'training' && <TrainingBanner />}
