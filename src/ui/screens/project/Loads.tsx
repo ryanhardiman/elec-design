@@ -71,6 +71,19 @@ function LoadRow({ l, onChange, onDelete, props }: { l: Load; onChange: (l: Load
           <NumberInput value={l.dlmAllowanceA} onChange={(v) => onChange({ ...l, dlmAllowanceA: v })} />
         </Field>
       )}
+      {(l.kind === 'hws_storage' || l.kind === 'hws_heatpump' || l.kind === 'hws_instant') && (
+        <>
+          <Field label="Boost element (W)" hint="Blank if none">
+            <NumberInput value={l.boostW} onChange={(v) => onChange({ ...l, boostW: v })} />
+          </Field>
+          <Field label="Boost runs with main?">
+            <Select value={l.boostSimultaneous ? 'yes' : 'no'} onChange={(v) => onChange({ ...l, boostSimultaneous: v === 'yes' })} options={[{ value: 'no', label: 'No – one or the other' }, { value: 'yes', label: 'Yes – together' }]} />
+          </Field>
+          <Field label="Controlled load (off-peak)">
+            <Select value={l.controlledLoad ? 'yes' : 'no'} onChange={(v) => onChange({ ...l, controlledLoad: v === 'yes' })} options={[{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }]} />
+          </Field>
+        </>
+      )}
       <div className="flex items-end">
         <Button small kind="danger" onClick={onDelete}>
           Remove
@@ -202,6 +215,11 @@ export function Loads(props: ProjectProps) {
           <ResultView result={mdItem.result} onFix={applyFix} title="Working – maximum demand" />
         </Card>
       )}
+      {props.design.steps
+        .find((st) => st.id === 'phase')!
+        .items.map((i) => (
+          <ResultView key={i.id} result={i.result} onFix={applyFix} title="Step 13 – phase balance" />
+        ))}
     </div>
   );
 }

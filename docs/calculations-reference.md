@@ -768,16 +768,16 @@ I_inv = P_inv / U₀
 | N_s, N_p | Modules in series per string; strings in parallel | – |
 | k_Isc | Current factor applied to I_sc for sizing ⚠PH | – |
 
-**Table values.** `AS5033.v_domestic_max` ⚠PH; `AS5033.k_isc` ⚠PH; `AS5033.string_fuse_rule` ⚠PH;
-`AS5033.dc_vd_recommended` ⚠PH; `AS4777_1.voltage_rise_max_pct` ⚠PH; `CER.array_inverter_ratio_max` ⚠PH;
-`VIC.DNSP.export_limit` ⚠PH ⚑DNSP.
+**Table values.** `AS5033.RULES` rows `v_domestic_max`, `k_isc`, `string_protection_strings`, `dc_vd_max_pct` ⚠PH ⚑ED;
+`AS4777.RULES` row `voltage_rise_max_pct` ⚠PH ⚑ED; `CER.RULES` row `array_inverter_ratio_max` ⚠PH;
+`VIC.RULES` / `VIC.DNSP.<id>` row `export_limit_kW` ⚠PH ⚑DNSP. PV cable derated rating: entered by the designer.
 
 **Worked example.** Module (datasheet ‡): V_oc 48.0 V, V_mp 40.5 V, I_sc 11.5 A, I_mp 10.9 A, β = −0.26 %/°C
 (used for V_mp too – the app warns to use the datasheet V_mp coefficient where given). T_min = −2 °C (‡, use
 BoM data for the site), T_cell,max = 70 °C (‡).
 
 - V_oc,max = 48.0 × [1 + (−0.0026)(−27)] = 48.0 × 1.0702 = **51.37 V**
-- One string of 15: 15 × 51.37 = **770.6 V** > ‡ITV 600 V domestic limit ✗ → **fix: two strings, 8 + 7, one per MPPT**
+- One string of 15: 15 × 51.37 = **770.5 V** (from the unrounded 51.370 V) > ‡ITV 600 V domestic limit ✗ → **fix: two strings, 8 + 7, one per MPPT**
 - 8 × 51.37 = **411.0 V** ≤ 600 V and ≤ inverter max ‡600 V ✓
 - V_mp,min = 40.5 × [1 + (−0.0026)(45)] = 40.5 × 0.883 = **35.76 V**; 7 × 35.76 = **250.3 V** ≥ MPPT min ‡120 V ✓
 - I_sc,max = ‡ITV 1.25 × 11.5 = **14.38 A** per string → 4 mm² PV cable, ‡ITV derated I_z 40 A ✓; one string per MPPT → no string fuse (‡ITV rule)
@@ -814,7 +814,7 @@ E_usable = E_nominal × DoD
 MD:          include battery charging from the grid as a load if configured
 ```
 
-**Table values.** `AS5139.location_rules`, `AS5139.clearances`, `AS5139.dc_protection` ⚠PH ⚑ED.
+**Table values.** `AS5139.RULES` row `k_batt` (optional – a manufacturer value can be entered instead) ⚠PH ⚑ED. Location, clearances, isolation and signage are a checklist the designer confirms against AS/NZS 5139.
 
 **Worked example.** 10 kWh LFP, nominal 51.2 V, ‡ minimum 48 V, η = 0.96, max discharge 5 kW:
 I_dc,max = 5000/(48 × 0.96) = **108.5 A**. With ‡ITV k_batt = 1.25 → I_z ≥ 135.6 A → cable per derated tables
@@ -890,8 +890,8 @@ I_N = √( I_1² + I_2² + I_3² − I_1 I_2 − I_2 I_3 − I_3 I_1 )
 | EV 11 kW | 15.88 | 15.88 | 15.88 |
 | **Total** | **55.79** | **48.53** | **40.27** |
 
-I_avg = 48.20; imbalance = (55.79 − 48.20)/48.20 = **15.7 %**. Fix suggested by the app: move lighting to L3 →
-L1 51.79, L3 44.27 → imbalance **7.4 %**. Neutral: √(51.79² + 48.53² + 44.27² − 51.79×48.53 − 48.53×44.27 − 44.27×51.79) = **6.53 A**.
+I_avg = 48.20; imbalance = (55.79 − 48.20)/48.20 = **15.8 %**. The app lists the single moves from the heaviest to the lightest phase that improve the balance, best first; moving lighting to L3 →
+L1 51.79, L3 44.27 → I_avg 48.20, imbalance (51.79 − 48.20)/48.20 = **7.5 %**. Neutral: √(51.79² + 48.53² + 44.27² − 51.79×48.53 − 48.53×44.27 − 44.27×51.79) = **6.53 A**.
 Note the socket-outlet allowance totals 36 A across three phases vs 20 A on one phase – the "first points" allowance restarts on each phase.
 
 **Common mistakes.**
@@ -956,8 +956,8 @@ IR at ‡ITV 500 V DC: 200 MΩ ≥ ‡ITV 1 MΩ ✓. RCD: 22 ms ≤ ‡ITV 300 m
 | `calc.conduit` | Conduit fill | Σπd²/4 ÷ πD²/4 ≤ F_max | `AS3000.CONDUIT_FILL`, `MFR.CABLE_OD`, `MFR.CONDUIT_ID` ⚠PH |
 | `calc.ncc-lighting` | Lighting power | LPD = ΣP/A | `NCC.LIGHTING`, `NCC.LIGHTING_CONTROLS` ⚠PH |
 | `calc.ev` | EV | I = P/U₀ or P/(√3U) | Managed allowance ⚠PH |
-| `calc.pv` | PV | V_oc,max = V_oc[1+β(T_min−25)]; ratio; rise | `AS5033.*`, `AS4777_1.*`, `CER.*` ⚠PH |
-| `calc.battery` | Battery | I = P/(V_min η); t = E_usable/P | `AS5139.*` ⚠PH |
+| `calc.pv` | PV | V_oc,max = V_oc[1+β(T_min−25)]; ratio; rise | `AS5033.RULES`, `AS4777.RULES`, `CER.RULES` ⚠PH |
+| `calc.battery` | Battery | I = P/(V_min η); t = E_usable/P | `AS5139.RULES` ⚠PH |
 | `calc.hot-water` | Hot water | I = P/U₀ | DNSP controlled load ⚑DNSP |
 | `calc.phase-balance` | Phase balance | Imb% = 100(max−avg)/avg; I_N formula | SIR ⚑DNSP |
 | `calc.verification` | Testing | R_phe = L(ρ/S_ph + ρ/S_pe); hot correction | `AS3000.S8.*`, `AS3017.*` ⚠PH |
@@ -984,7 +984,7 @@ All Standard-derived values are ‡ITV. The point is to show how results flow fr
 | 11 NCC lighting | Luminaire schedule, areas | `calc.ncc-lighting` | 1.87 / 1.60 / 1.00 W/m² | ✓ |
 | 12 PV | Module data, T_min, inverter | `calc.pv` | 2 strings (8 + 7); 411 V max; rise 0.86 % | ✗ → ✓ |
 | 12b Battery | Battery data | `calc.battery` | DC I 108.5 A; ≥ 6 kA DC device | ✓ |
-| 13 Phase balance | n/a single phase (three-phase variant: 7.4 %) | `calc.phase-balance` | – | – |
+| 13 Phase balance | n/a single phase (three-phase variant: 15.8 % → 7.5 % after moving lighting) | `calc.phase-balance` | – | – |
 
 ### 4.1 Circuit schedule (example output)
 

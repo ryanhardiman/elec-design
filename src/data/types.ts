@@ -26,7 +26,8 @@ export type StandardId =
   | 'AS5139'
   | 'NCC'
   | 'VIC_SIR'
-  | 'DNSP';
+  | 'DNSP'
+  | 'CER';
 
 export interface TableDef {
   key: string;

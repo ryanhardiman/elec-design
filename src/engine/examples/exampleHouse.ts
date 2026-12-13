@@ -49,6 +49,17 @@ const circuits: Circuit[] = [
   { id: 'c12', boardId: 'msb', number: '12', description: 'Ducted AC', device: rcbo(25), cable: tps(4), route: route(15), phase: 'L1' },
   { id: 'c13', boardId: 'msb', number: '13', description: 'Split AC – bed 1', device: rcbo(16), cable: tps(2.5), route: route(12), phase: 'L1' },
   { id: 'c14', boardId: 'msb', number: '14', description: 'Heat pump water heater', device: rcbo(16), cable: tps(2.5), route: route(10), phase: 'L1' },
+  {
+    id: 'c15',
+    boardId: 'msb',
+    number: '15',
+    description: 'Solar inverter',
+    device: rcbo(32),
+    cable: tps(6),
+    route: route(12),
+    phase: 'L1',
+    designCurrentOverrideA: 21.74, // inverter rated output current, 5 kW / 230 V
+  },
   { id: 'g1', boardId: 'dbg', number: 'G1', description: 'EV charger', device: { ...rcbo(32), rcdType: 'A' as const }, cable: { typeId: 'MC_X90', sizeMm2: 6 }, route: route(5), phase: 'L1' },
   { id: 'g2', boardId: 'dbg', number: 'G2', description: '15 A outlet – garage', device: rcbo(20), cable: tps(2.5), route: route(6), phase: 'L1' },
 ];
@@ -115,6 +126,31 @@ export function exampleHouse(): Project {
       { id: 'lu3', zoneId: 'z2', description: 'LED downlight (IP rated)', qty: 4, watts: 8 },
       { id: 'lu4', zoneId: 'z3', description: 'LED batten', qty: 2, watts: 20 },
     ],
+  };
+  p.pv = {
+    module: { name: 'Example 440 W module', pmaxW: 440, vocV: 48.0, vmpV: 40.5, iscA: 11.5, impA: 10.9, betaVocPct: -0.26 },
+    site: { tMinC: -2, tCellMaxC: 70 },
+    inverter: { name: 'Example 5 kW inverter', acKw: 5, maxDcV: 600, mpptMinV: 120, mpptCount: 2, phases: 1 },
+    mppts: [
+      { strings: 1, modulesPerString: 8 },
+      { strings: 1, modulesPerString: 7 },
+    ],
+    dcCable: { sizeMm2: 4, lengthM: 20, izA: 40 },
+    acCircuitId: 'c15',
+  };
+  p.battery = {
+    name: '10 kWh LFP',
+    energyKwh: 10,
+    dod: 0.95,
+    pMaxW: 5000,
+    vMinV: 48,
+    efficiency: 0.96,
+    cableIzA: 150,
+    dcDevice: { ratingA: 125, dcRated: true, breakingkA: 10 },
+    iscKa: 6,
+    backupW: 1500,
+    chargeFromGrid: false,
+    checks: { location: true, clearances: true, isolation: true, signage: true },
   };
   p.circuits = structuredClone(circuits);
   p.loads = structuredClone(loads);

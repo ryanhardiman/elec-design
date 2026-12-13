@@ -50,7 +50,7 @@ function CircuitCard({ c, props }: { c: Circuit; props: ProjectProps }) {
           </Field>
           {p.supply.phases === 3 && (
             <Field label="Phase">
-              <Select value={c.phase} onChange={(v) => set({ ...c, phase: v })} options={(['L1', 'L2', 'L3'] as const).map((x) => ({ value: x, label: x }))} />
+              <Select value={c.phase} onChange={(v) => update({ ...p, circuits: p.circuits.map((x) => (x.id === c.id ? { ...c, phase: v } : x)), loads: p.loads.map((l) => (l.circuitId === c.id && l.phase !== '3P' ? { ...l, phase: v } : l)) })} options={(['L1', 'L2', 'L3'] as const).map((x) => ({ value: x, label: x }))} />
             </Field>
           )}
           <Field label="Device">

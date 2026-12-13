@@ -88,7 +88,6 @@ export function Setup({ project: p, update }: ProjectProps) {
             <NumberInput value={p.supply.serviceFuseA} onChange={(v) => set({ supply: { ...p.supply, serviceFuseA: v } })} />
           </Field>
         </div>
-        {p.supply.phases === 3 && <p className="mt-2 text-xs text-amber-700">Three-phase phase balancing arrives in stage 4. Maximum demand is already calculated per phase.</p>}
       </Card>
 
       <Card title="Design settings">

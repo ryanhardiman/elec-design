@@ -316,3 +316,10 @@ Each stage ends with a usable app, passing tests and an updated README.
 - Conduit fill counts each core of single-core circuits (plus the earth) and takes flat TPS as width × height. A conduit holding several circuits is cross-checked against each circuit's grouping, with a one-tap fix.
 - The NCC lighting check uses a luminaire schedule and zone areas (Lighting tab), separate from the maximum-demand lighting points.
 - The PDF report is built in the browser with jsPDF. It embeds DejaVu Sans Condensed (free licence) so symbols such as Ω, ≤ and ² print correctly. The PDF code and fonts load only when a report is made, and are cached for offline use.
+
+### Stage 4 notes
+
+- Steps 12 (solar PV, battery and hot water) and 13 (phase balance) are built; all 13 steps now run. Hot water sits in step 12 because it shares the "special loads" screen (Solar & battery tab); its boost element and controlled-load setting are entered on the load.
+- PV voltage rise follows the inverter circuit selected on the Solar & battery tab, then every section back to the point of supply. PV cable and battery DC cable ratings are entered by the designer (manufacturer / AS/NZS 5033 derated values) rather than looked up.
+- New data tables: `AS5033.RULES`, `AS4777.RULES`, `CER.RULES`, `AS5139.RULES` (optional), and the `phase_imbalance_max_pct` supply rule (optional; without it the app only suggests improvements).
+- Phase balance suggests single moves (a circuit with its loads, or an unassigned load) from the heaviest to the lightest phase, ranked by the imbalance they give.

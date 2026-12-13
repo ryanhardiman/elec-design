@@ -20,6 +20,12 @@ import { runConduit } from './calcs/conduit';
 import type { ConduitCable } from './calcs/conduit';
 import { runNccLighting } from './calcs/ncc';
 import type { RcdCategory } from '../data/catalogue';
+import { runPv } from './calcs/pv';
+import type { AcPathItem } from './calcs/pv';
+import { runBattery } from './calcs/battery';
+import { runHotWater } from './calcs/hotwater';
+import { runPhaseBalance } from './calcs/phase';
+import type { PhaseGroup } from './calcs/phase';
 import type { VdInput } from './calcs/vd';
 import type { Circuit, Load, Project, Section } from './project';
 import { applianceCurrent, loadKind } from './project';
@@ -69,8 +75,8 @@ export const STEP_DEFS = [
   { n: 9, id: 'rcd', title: 'RCD allocation', calcRef: 'calc.rcd', available: true },
   { n: 10, id: 'conduit', title: 'Conduit fill', calcRef: 'calc.conduit', available: true },
   { n: 11, id: 'ncc', title: 'NCC lighting power density', calcRef: 'calc.ncc-lighting', available: true },
-  { n: 12, id: 'pv', title: 'Solar PV and battery', calcRef: 'calc.pv', available: false },
-  { n: 13, id: 'phase', title: 'Phase balancing (three phase)', calcRef: 'calc.phase-balance', available: false },
+  { n: 12, id: 'pv', title: 'Solar PV, battery and hot water', calcRef: 'calc.pv', available: true },
+  { n: 13, id: 'phase', title: 'Phase balancing (three phase)', calcRef: 'calc.phase-balance', available: true },
 ] as const;
 
 export function contextFor(project: Project, data: DataProvider): CalcContext {
@@ -579,6 +585,58 @@ export function runDesign(project: Project, data: DataProvider): DesignResult {
 
   // Step 11 – NCC lighting
   step('ncc').items.push({ id: 'ncc', label: 'Lamp power density', result: runNccLighting(ctx, project.lighting ?? { zones: [], luminaires: [] }) });
+
+  // Step 12 – solar PV, battery, hot water
+  if (project.pv) {
+    const pv = project.pv;
+    const acPath: AcPathItem[] = [];
+    const ic = pv.acCircuitId ? project.circuits.find((c) => c.id === pv.acCircuitId) : undefined;
+    if (ic) {
+      const ct = cableType(ic.cable.typeId);
+      acPath.push({
+        name: `${ic.number} ${ic.description}`,
+        sizeMm2: ic.cable.sizeMm2,
+        lengthM: ic.route.lengthM,
+        ratingTempC: ct?.ratingTempC ?? 75,
+        sizes: ct?.sizes,
+        patch: (size) => ({ target: 'circuit', id: ic.id, changes: { 'cable.sizeMm2': size } }),
+      });
+      for (const sct of [...pathToBoard(project, ic.boardId)].reverse()) {
+        acPath.push({ name: sct.name, sizeMm2: sct.cable.sizeMm2, lengthM: sct.route.lengthM, ratingTempC: cableType(sct.cable.typeId)?.ratingTempC ?? 75 });
+      }
+    }
+    step('pv').items.push({ id: 'pv', label: 'Solar PV', result: runPv(ctx, { pv, acPath }) });
+  }
+  if (project.battery) {
+    step('pv').items.push({ id: 'battery', label: `Battery – ${project.battery.name || 'system'}`, result: runBattery(ctx, project.battery, project.loads.some((l) => l.kind === 'battery_charge')) });
+  }
+  for (const l of project.loads.filter((x) => x.kind === 'hws_storage' || x.kind === 'hws_heatpump' || x.kind === 'hws_instant')) {
+    const c = l.circuitId ? project.circuits.find((x) => x.id === l.circuitId) : undefined;
+    step('pv').items.push({
+      id: `hw-${l.id}`,
+      label: `Hot water – ${l.description || l.kind}`,
+      result: runHotWater(ctx, {
+        label: l.description || 'water heater',
+        kind: l.kind as 'hws_storage',
+        powerW: l.powerW ?? applianceCurrent(l) * 230,
+        boostW: l.boostW,
+        boostSimultaneous: l.boostSimultaneous,
+        controlledLoad: l.controlledLoad,
+        circuitId: c?.id,
+        deviceA: c?.device.ratingA,
+        izA: c ? circuitsOut[c.id]?.izA : null,
+      }),
+    });
+  }
+
+  // Step 13 – phase balance (three-phase supplies)
+  if (phases === 3) {
+    const groups: PhaseGroup[] = [
+      ...project.circuits.map((c) => ({ label: `circuit ${c.number} ${c.description}`, circuitId: c.id, loadIds: project.loads.filter((l) => l.circuitId === c.id).map((l) => l.id) })),
+      ...project.loads.filter((l) => !l.circuitId).map((l) => ({ label: l.description || l.kind, loadIds: [l.id] })),
+    ];
+    step('phase').items.push({ id: 'phase', label: 'Phase balance', result: runPhaseBalance(ctx, { loads: project.loads, groups }) });
+  }
 
   // Summary
   const all = steps.flatMap((s) => s.items.map((i) => i.result));

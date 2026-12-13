@@ -25,8 +25,13 @@ import { runRcd } from '../../engine/calcs/rcd';
 import type { RcdCircuit } from '../../engine/calcs/rcd';
 import { runConduit } from '../../engine/calcs/conduit';
 import { runNccLighting } from '../../engine/calcs/ncc';
+import { runPv } from '../../engine/calcs/pv';
+import { runBattery } from '../../engine/calcs/battery';
+import { runHotWater } from '../../engine/calcs/hotwater';
+import { runPhaseCurrents } from '../../engine/calcs/phase';
+import { NEW_BATTERY, NEW_PV } from './project/Solar';
 
-export const QUICK_CALC_IDS = ['calc.md', 'calc.cooking', 'calc.ccc', 'calc.vd', 'calc.ev', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.earthing', 'calc.bonding', 'calc.rcd', 'calc.conduit', 'calc.ncc-lighting'];
+export const QUICK_CALC_IDS = ['calc.md', 'calc.cooking', 'calc.ccc', 'calc.vd', 'calc.ev', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.earthing', 'calc.bonding', 'calc.rcd', 'calc.conduit', 'calc.ncc-lighting', 'calc.pv', 'calc.battery', 'calc.hot-water', 'calc.phase-balance'];
 
 const TITLES: Record<string, string> = {
   'calc.md': 'Maximum demand',
@@ -42,6 +47,10 @@ const TITLES: Record<string, string> = {
   'calc.rcd': 'RCDs – circuits per RCD',
   'calc.conduit': 'Conduit fill',
   'calc.ncc-lighting': 'NCC lighting power density',
+  'calc.pv': 'Solar PV – string voltage, ratio, voltage rise',
+  'calc.battery': 'Battery DC current and backup time',
+  'calc.hot-water': 'Water heater circuit',
+  'calc.phase-balance': 'Phase balance and neutral current',
 };
 
 function Grid({ children }: { children: ReactNode }) {
@@ -442,6 +451,150 @@ function NccCalc({ ctx }: { ctx: CalcContext }) {
   );
 }
 
+function PvCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState({
+    pmax: NEW_PV.module.pmaxW,
+    voc: NEW_PV.module.vocV,
+    vmp: NEW_PV.module.vmpV,
+    isc: NEW_PV.module.iscA,
+    imp: NEW_PV.module.impA,
+    beta: NEW_PV.module.betaVocPct,
+    tmin: -2,
+    tcell: 70,
+    n: 15,
+    strings: 1,
+    acKw: 5,
+    maxDc: 600,
+    mpptMin: 120,
+    dcMm2: 4,
+    dcL: 20,
+    acMm2: 6,
+    acL: 12,
+    cmMm2: 25,
+    cmL: 4,
+  });
+  const n = (k: keyof typeof v, label: string) => (
+    <Field label={label}>
+      <NumberInput value={v[k]} onChange={(x) => setV({ ...v, [k]: x ?? 0 })} />
+    </Field>
+  );
+  const r = runPv(ctx, {
+    pv: {
+      ...NEW_PV,
+      module: { name: '', pmaxW: v.pmax, vocV: v.voc, vmpV: v.vmp, iscA: v.isc, impA: v.imp, betaVocPct: v.beta },
+      site: { tMinC: v.tmin, tCellMaxC: v.tcell },
+      inverter: { ...NEW_PV.inverter, acKw: v.acKw, maxDcV: v.maxDc, mpptMinV: v.mpptMin, mpptCount: 1 },
+      mppts: [{ strings: v.strings, modulesPerString: v.n }],
+      dcCable: { sizeMm2: v.dcMm2, lengthM: v.dcL },
+    },
+    acPath: [
+      { name: 'Inverter circuit', sizeMm2: v.acMm2, lengthM: v.acL, ratingTempC: 75 },
+      { name: 'Consumer mains', sizeMm2: v.cmMm2, lengthM: v.cmL, ratingTempC: 90 },
+    ],
+  });
+  return (
+    <Res r={r}>
+      <Grid>
+        {n('pmax', 'Module P_max (W)')}
+        {n('voc', 'V_oc (V)')}
+        {n('vmp', 'V_mp (V)')}
+        {n('isc', 'I_sc (A)')}
+        {n('imp', 'I_mp (A)')}
+        {n('beta', 'β V_oc (%/°C)')}
+        {n('tmin', 'T_min (°C)')}
+        {n('tcell', 'T_cell,max (°C)')}
+        {n('n', 'Modules per string')}
+        {n('strings', 'Strings in parallel')}
+        {n('acKw', 'Inverter AC (kW)')}
+        {n('maxDc', 'Inverter max DC (V)')}
+        {n('mpptMin', 'MPPT min (V)')}
+        {n('dcMm2', 'PV cable (mm²)')}
+        {n('dcL', 'PV cable length (m)')}
+        {n('acMm2', 'Inverter circuit TPS (mm²)')}
+        {n('acL', 'Inverter circuit length (m)')}
+        {n('cmMm2', 'Consumer mains X-90 (mm²)')}
+        {n('cmL', 'Consumer mains length (m)')}
+      </Grid>
+    </Res>
+  );
+}
+
+function BatteryCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState({ energyKwh: 10, dod: 0.95, pMaxW: 5000, vMinV: 48, efficiency: 0.96, backupW: 1500 });
+  const n = (k: keyof typeof v, label: string) => (
+    <Field label={label}>
+      <NumberInput value={v[k]} onChange={(x) => setV({ ...v, [k]: x ?? 0 })} />
+    </Field>
+  );
+  const r = runBattery(ctx, { ...NEW_BATTERY, ...v, dcDevice: { dcRated: true }, checks: { location: true, clearances: true, isolation: true, signage: true } }, false);
+  r.flags = r.flags.filter((f) => !['bat-no-device', 'bat-no-iz', 'bat-no-isc', 'bat-pv-only'].includes(f.code));
+  return (
+    <Res r={r}>
+      <Grid>
+        {n('energyKwh', 'Energy (kWh)')}
+        {n('dod', 'Usable fraction')}
+        {n('pMaxW', 'Max discharge (W)')}
+        {n('vMinV', 'Minimum voltage (V)')}
+        {n('efficiency', 'Efficiency')}
+        {n('backupW', 'Backup load (W)')}
+      </Grid>
+    </Res>
+  );
+}
+
+function HotWaterCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState({ powerW: 1000, boostW: 0, together: 'no', deviceA: 16, izA: 30, kind: 'hws_heatpump' as 'hws_heatpump' | 'hws_storage' | 'hws_instant' });
+  const r = runHotWater(ctx, { label: 'water heater', kind: v.kind, powerW: v.powerW, boostW: v.boostW || undefined, boostSimultaneous: v.together === 'yes', circuitId: 'q', deviceA: v.deviceA, izA: v.izA });
+  return (
+    <Res r={r}>
+      <Grid>
+        <Field label="Type">
+          <Select
+            value={v.kind}
+            onChange={(k) => setV({ ...v, kind: k })}
+            options={[
+              { value: 'hws_heatpump', label: 'Heat pump' },
+              { value: 'hws_storage', label: 'Electric storage' },
+              { value: 'hws_instant', label: 'Instantaneous' },
+            ]}
+          />
+        </Field>
+        <Field label="Power (W)">
+          <NumberInput value={v.powerW} onChange={(x) => setV({ ...v, powerW: x ?? 0 })} />
+        </Field>
+        <Field label="Boost element (W)">
+          <NumberInput value={v.boostW} onChange={(x) => setV({ ...v, boostW: x ?? 0 })} />
+        </Field>
+        <Field label="Boost with main?">
+          <Select value={v.together} onChange={(x) => setV({ ...v, together: x })} options={[{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }]} />
+        </Field>
+        <Field label="Device I_N (A)">
+          <NumberInput value={v.deviceA} onChange={(x) => setV({ ...v, deviceA: x ?? 0 })} />
+        </Field>
+        <Field label="Cable I_z (A)">
+          <NumberInput value={v.izA} onChange={(x) => setV({ ...v, izA: x ?? 0 })} />
+        </Field>
+      </Grid>
+    </Res>
+  );
+}
+
+function PhaseCalc({ ctx }: { ctx: CalcContext }) {
+  const [a, setA] = useState<[number, number, number]>([55.79, 48.53, 40.27]);
+  return (
+    <Res r={runPhaseCurrents(ctx, a)}>
+      <p className="mb-2 text-xs text-slate-600">Enter the maximum demand on each phase (Table C1 applied per phase).</p>
+      <Grid>
+        {(['L1', 'L2', 'L3'] as const).map((p, i) => (
+          <Field key={p} label={`${p} (A)`}>
+            <NumberInput value={a[i]} onChange={(x) => setA(a.map((y, j) => (j === i ? (x ?? 0) : y)) as [number, number, number])} />
+          </Field>
+        ))}
+      </Grid>
+    </Res>
+  );
+}
+
 function Res({ r, children }: { r: CalcResult; children: ReactNode }) {
   return (
     <div className="space-y-3">
@@ -488,6 +641,10 @@ export function QuickCalcs() {
     'calc.rcd': RcdCalc,
     'calc.conduit': ConduitCalc,
     'calc.ncc-lighting': NccCalc,
+    'calc.pv': PvCalc,
+    'calc.battery': BatteryCalc,
+    'calc.hot-water': HotWaterCalc,
+    'calc.phase-balance': PhaseCalc,
   }[calcId]!;
   return (
     <div className="space-y-3">

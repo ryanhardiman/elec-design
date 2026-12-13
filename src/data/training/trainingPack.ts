@@ -163,5 +163,15 @@ export const TRAINING_PACK: TableData[] = [
     { rule: 'export_limit_kW', value: 5, unit: 'kW', ref: 'ITV' },
     { rule: 'source_x_r', value: 1, unit: '', ref: 'ITV' },
     { rule: 'zext_ohm', value: 0.3, unit: 'Ω', ref: 'ITV' },
+    { rule: 'phase_imbalance_max_pct', value: 10, unit: '%', ref: 'ITV' },
   ]),
+  pack('AS5033.RULES', [
+    { rule: 'v_domestic_max', value: 600, unit: 'V', ref: 'ITV' },
+    { rule: 'k_isc', value: 1.25, unit: '', ref: 'ITV' },
+    { rule: 'string_protection_strings', value: 3, unit: '', ref: 'ITV' },
+    { rule: 'dc_vd_max_pct', value: 3, unit: '%', ref: 'ITV' },
+  ]),
+  pack('AS4777.RULES', [{ rule: 'voltage_rise_max_pct', value: 2, unit: '%', ref: 'ITV' }]),
+  pack('CER.RULES', [{ rule: 'array_inverter_ratio_max', value: 1.33, unit: '', ref: 'ITV' }]),
+  pack('AS5139.RULES', [{ rule: 'k_batt', value: 1.25, unit: '', ref: 'ITV' }]),
 ];

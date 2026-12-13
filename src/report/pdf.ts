@@ -194,6 +194,13 @@ export function buildReport(project: Project, design: DesignResult, data: DataPr
       ['Supply', `${project.supply.phases === 1 ? 'Single' : 'Three'} phase, ${project.supply.service} service, point of supply: ${project.supply.pointOfSupply}`],
       ['Consumer mains', cm ? `${cm.cable.sizeMm2} mm², ${cm.route.lengthM} m` : '—'],
       ['Main switch', project.mainSwitch ? `${project.mainSwitch.ratingA} A, ${project.mainSwitch.shortCircuitkA ?? '—'} kA` : '—'],
+      ...(project.pv
+        ? [[
+            'Solar PV',
+            `${((project.pv.mppts.reduce((n, m) => n + m.strings * m.modulesPerString, 0) * project.pv.module.pmaxW) / 1000).toFixed(2)} kW array (${project.pv.mppts.map((m) => `${m.strings} × ${m.modulesPerString}`).join(' + ')}), ${project.pv.inverter.acKw} kW inverter${project.pv.exportLimitKw != null ? `, export limited to ${project.pv.exportLimitKw} kW` : ''}`,
+          ]]
+        : []),
+      ...(project.battery ? [['Battery', `${project.battery.name || 'battery'}, ${project.battery.energyKwh} kWh, ${project.battery.pMaxW / 1000} kW`]] : []),
       ['Designed by', [details.userName, details.company].filter(Boolean).join(', ') || '—'],
       ['Licence / REC', `Licence ${details.licenceNo || '—'} · REC ${details.recNo || '—'}`],
       ['Report date', when.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })],

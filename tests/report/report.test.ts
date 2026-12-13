@@ -20,7 +20,8 @@ describe('PDF report', () => {
   });
 
   it('step status labels', () => {
-    expect(stepStatus(d.steps.find((s) => s.id === 'pv')!).label).toBe('Not in this version');
+    expect(stepStatus(d.steps.find((s) => s.id === 'phase')!).label).toBe('Nothing to check'); // single-phase supply
+    expect(stepStatus({ ...d.steps[0], available: false }).label).toBe('Not in this version');
     expect(stepStatus(d.steps.find((s) => s.id === 'pfc')!).label).toBe('FAIL');
   });
 

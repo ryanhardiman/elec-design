@@ -51,6 +51,9 @@ export interface Load {
   /** EV with commissioned dynamic load management: demand allowance used instead of full rating. */
   dlmAllowanceA?: number;
   controlledLoad?: boolean;
+  /** Water heaters: boost element power (W) and whether it can run with the compressor/main element. */
+  boostW?: number;
+  boostSimultaneous?: boolean;
 }
 
 export interface CableSpec {
@@ -151,6 +154,38 @@ export interface Luminaire {
   control?: string;
 }
 
+export interface PvSystem {
+  module: { name: string; pmaxW: number; vocV: number; vmpV: number; iscA: number; impA: number; betaVocPct: number; betaVmpPct?: number };
+  site: { tMinC: number; tCellMaxC: number };
+  inverter: { name: string; acKw: number; maxDcV: number; mpptMinV: number; mpptMaxV?: number; mpptCount: number; maxInputA?: number; phases: 1 | 3 };
+  /** One entry per MPPT input used. */
+  mppts: { strings: number; modulesPerString: number }[];
+  dcCable: { sizeMm2: number; lengthM: number; izA?: number };
+  /** The circuit supplying the inverter (for voltage rise). */
+  acCircuitId?: string;
+  /** Export limit set in the inverter / export control device, kW. Blank = not limited. */
+  exportLimitKw?: number;
+}
+
+export interface BatterySystem {
+  name: string;
+  energyKwh: number;
+  /** Usable fraction of nominal energy (0–1). */
+  dod: number;
+  pMaxW: number;
+  vMinV: number;
+  efficiency: number;
+  /** Manufacturer factor, if it overrides the table value. */
+  kBatt?: number;
+  cableIzA?: number;
+  dcDevice: { ratingA?: number; dcRated: boolean; breakingkA?: number };
+  /** Manufacturer's prospective DC short-circuit current, kA. */
+  iscKa?: number;
+  backupW?: number;
+  chargeFromGrid: boolean;
+  checks: { location: boolean; clearances: boolean; isolation: boolean; signage: boolean };
+}
+
 export interface Project {
   id: string;
   schemaVersion: 1;
@@ -181,6 +216,8 @@ export interface Project {
   rcds?: Rcd[];
   conduits?: Conduit[];
   lighting?: { zones: LightingZone[]; luminaires: Luminaire[] };
+  pv?: PvSystem;
+  battery?: BatterySystem;
   settings: {
     vdSplit: { mains: number; submains: number; final: number };
     socketLoadModel: 'end' | 'distributed';
@@ -273,6 +310,9 @@ export function applyPatch(p: Project, patch: ProjectPatch): Project {
 export function applianceCurrent(l: Load, u = 230): number {
   const k = loadKind(l.kind) as { ratingA?: number };
   if (l.currentA != null) return l.currentA;
-  if (l.powerW != null) return l.phase === '3P' ? l.powerW / (Math.sqrt(3) * 400) : l.powerW / u;
+  if (l.powerW != null) {
+    const w = l.boostW ? (l.boostSimultaneous ? l.powerW + l.boostW : Math.max(l.powerW, l.boostW)) : l.powerW;
+    return l.phase === '3P' ? w / (Math.sqrt(3) * 400) : w / u;
+  }
   return k.ratingA ?? 0;
 }

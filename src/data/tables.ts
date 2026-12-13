@@ -27,6 +27,7 @@ export const STANDARDS: StandardInfo[] = [
   { id: 'NCC', name: 'National Construction Code – Housing Provisions', defaultEdition: 'NCC 2022', notes: 'Free from the ABCB.' },
   { id: 'VIC_SIR', name: 'Victorian Service & Installation Rules', defaultEdition: 'Current edition', notes: 'Free from the distributors.' },
   { id: 'DNSP', name: 'Distributor technical requirements', defaultEdition: 'Current', notes: '' },
+  { id: 'CER', name: 'Clean Energy Regulator / Solar Accreditation Australia scheme rules', defaultEdition: 'Current', notes: 'Scheme rules, not a Standard.' },
 ];
 
 // ---------- Maximum demand (Appendix C Table C1) ----------
@@ -98,7 +99,25 @@ export const SUPPLY_RULES: RuleDef[] = [
   { id: 'export_limit_kW', label: 'Inverter export limit per phase without further assessment', unit: 'kW' },
   { id: 'source_x_r', label: 'Supply X/R ratio at the point of supply (for fault-current calculation)', unit: '' },
   { id: 'zext_ohm', label: 'External earth fault loop impedance at the point of supply (if declared)', unit: 'Ω' },
+  { id: 'phase_imbalance_max_pct', label: 'Largest allowed imbalance between phases on a three-phase service (if the SIR/distributor sets one)', unit: '%' },
 ];
+
+export const AS5033_RULES: RuleDef[] = [
+  { id: 'v_domestic_max', label: 'Maximum PV array voltage for a domestic installation', unit: 'V' },
+  { id: 'k_isc', label: 'Current factor applied to I_sc for PV cable and device sizing', unit: '' },
+  { id: 'string_protection_strings', label: 'Number of parallel strings (per MPPT) at which string overcurrent protection is required', unit: '' },
+  { id: 'dc_vd_max_pct', label: 'Recommended maximum PV DC voltage drop', unit: '%' },
+];
+
+export const AS4777_RULES: RuleDef[] = [{ id: 'voltage_rise_max_pct', label: 'Maximum voltage rise, inverter to point of supply', unit: '%' }];
+
+export const CER_RULES: RuleDef[] = [{ id: 'array_inverter_ratio_max', label: 'Maximum PV array to inverter capacity ratio', unit: '' }];
+
+export const AS5139_RULES: RuleDef[] = [{ id: 'k_batt', label: 'Factor applied to the maximum battery DC current for cable and device sizing (if the Standard or manufacturer gives one)', unit: '' }];
+
+function rulesTableDef(key: string, standardId: TableDef['standardId'], source: string, title: string, rules: RuleDef[], usedBy: string[], optional = false): TableDef {
+  return { key, standardId, source, title, description: 'Single values used by the calculations.', columns: rulesColumns, templateRows: rulesTemplate(rules), usedBy, dependsOn: ['edition'], optional };
+}
 
 function rulesTemplate(rules: RuleDef[]): Row[] {
   return rules.map((r) => ({ rule: r.id, value: null, unit: r.unit ?? '', ref: null }));
@@ -435,6 +454,10 @@ export const TABLE_DEFS: TableDef[] = [
     dependsOn: ['edition'],
     optional: true,
   },
+  rulesTableDef('AS5033.RULES', 'AS5033', 'AS/NZS 5033 – array maximum voltage, current factors, string protection, voltage drop', 'PV array limits', AS5033_RULES, ['calc.pv']),
+  rulesTableDef('AS4777.RULES', 'AS4777_1', 'AS/NZS 4777.1 – AC voltage rise', 'Inverter AC voltage rise limit', AS4777_RULES, ['calc.pv']),
+  rulesTableDef('CER.RULES', 'CER', 'Scheme rules for PV system design (array/inverter ratio)', 'PV scheme rules', CER_RULES, ['calc.pv']),
+  rulesTableDef('AS5139.RULES', 'AS5139', 'AS/NZS 5139 – battery DC cable and protection sizing', 'Battery system factors', AS5139_RULES, ['calc.battery'], true),
   {
     key: 'VIC.RULES',
     standardId: 'VIC_SIR',
@@ -443,7 +466,7 @@ export const TABLE_DEFS: TableDef[] = [
     description: 'State-wide values. A distributor table overrides any value it fills in.',
     columns: rulesColumns,
     templateRows: rulesTemplate(SUPPLY_RULES),
-    usedBy: ['calc.md', 'calc.mains', 'calc.protection', 'calc.efli', 'calc.pfc'],
+    usedBy: ['calc.md', 'calc.mains', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.pv', 'calc.phase-balance'],
     dependsOn: ['edition', 'distributor'],
   },
   ...DNSP_NAMES_LIST.map(({ id: d }): TableDef =>

@@ -53,7 +53,8 @@ describe('design pipeline – example house', () => {
 
   it('with no data entered every step is incomplete, nothing crashes', () => {
     const d = runDesign(exampleHouse(), createDataProvider({ mode: 'licensed' }));
-    const results = d.steps.flatMap((s) => s.items.map((i) => i.result));
+    // The hot-water circuit check uses no Standards tables, so it can still complete.
+    const results = d.steps.flatMap((s) => s.items.map((i) => i.result)).filter((r) => r.calcId !== 'calc.hot-water');
     expect(results.length).toBeGreaterThan(0);
     expect(results.every((r) => r.ok === null)).toBe(true);
   });
