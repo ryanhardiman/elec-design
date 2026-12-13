@@ -102,6 +102,14 @@ export const SUPPLY_RULES: RuleDef[] = [
   { id: 'phase_imbalance_max_pct', label: 'Largest allowed imbalance between phases on a three-phase service (if the SIR/distributor sets one)', unit: '%' },
 ];
 
+export const VERIFY_RULES: RuleDef[] = [
+  { id: 'ir_test_voltage_V', label: 'Insulation resistance test voltage (230/400 V installation)', unit: 'V' },
+  { id: 'ir_min_MOhm', label: 'Minimum insulation resistance', unit: 'MΩ' },
+  { id: 'rcd_trip_max_ms', label: 'Maximum RCD tripping time at I_Δn', unit: 'ms' },
+  { id: 'mec_continuity_max_ohm', label: 'Maximum resistance of the main earthing conductor', unit: 'Ω' },
+  { id: 'rphe_tolerance_pct', label: 'Allowed difference between measured and calculated R_phe (AS/NZS 3017 guidance or your own practice)', unit: '%' },
+];
+
 export const AS5033_RULES: RuleDef[] = [
   { id: 'v_domestic_max', label: 'Maximum PV array voltage for a domestic installation', unit: 'V' },
   { id: 'k_isc', label: 'Current factor applied to I_sc for PV cable and device sizing', unit: '' },
@@ -454,6 +462,7 @@ export const TABLE_DEFS: TableDef[] = [
     dependsOn: ['edition'],
     optional: true,
   },
+  rulesTableDef('AS3000.VERIFY', 'AS3000', 'Section 8 – verification (and AS/NZS 3017 test methods)', 'Verification test limits', VERIFY_RULES, ['calc.verification']),
   rulesTableDef('AS5033.RULES', 'AS5033', 'AS/NZS 5033 – array maximum voltage, current factors, string protection, voltage drop', 'PV array limits', AS5033_RULES, ['calc.pv']),
   rulesTableDef('AS4777.RULES', 'AS4777_1', 'AS/NZS 4777.1 – AC voltage rise', 'Inverter AC voltage rise limit', AS4777_RULES, ['calc.pv']),
   rulesTableDef('CER.RULES', 'CER', 'Scheme rules for PV system design (array/inverter ratio)', 'PV scheme rules', CER_RULES, ['calc.pv']),

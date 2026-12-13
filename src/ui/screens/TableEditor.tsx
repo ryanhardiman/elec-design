@@ -52,7 +52,17 @@ export function TableEditor() {
       enteredBy: current?.enteredBy ?? settings.userName,
       enteredAt: current?.enteredAt ?? now,
       ...(status === 'verified' ? { verifiedBy: settings.userName || 'unknown', verifiedAt: now } : {}),
+      history: current?.history ?? [],
     };
+    // Keep the previous edition when a new one is saved.
+    if (current && current.origin === 'user' && current.edition !== t.edition) {
+      t.history = [{ edition: current.edition, rows: current.rows, status: current.status, savedAt: current.enteredAt ?? now }, ...(current.history ?? [])].slice(0, 5);
+      t.enteredBy = settings.userName;
+      t.enteredAt = now;
+      delete t.verifiedBy;
+      delete t.verifiedAt;
+      if (status !== 'verified') t.status = 'entered';
+    }
     if (dirty && status === 'entered') {
       t.enteredBy = settings.userName;
       t.enteredAt = now;
@@ -194,6 +204,20 @@ export function TableEditor() {
           </Button>
           <Button onClick={() => save('verified')}>Save and mark verified</Button>
           {current?.origin === 'user' && <Button onClick={() => exportTables([current], def.key)}>Export this table</Button>}
+          {current && (
+            <Button
+              onClick={() => {
+                const next = prompt(`New edition replacing "${current.edition}" (e.g. "2025"). The current values are copied as a starting point – update the ones that changed, then save and verify.`);
+                if (!next?.trim()) return;
+                setRows(structuredClone(current.rows));
+                setEdition(next.trim());
+                setDirty(true);
+                setMsg(`Started edition "${next.trim()}" from ${current.edition}. Update changed values, then save. Projects using this table will show a re-check notice.`);
+              }}
+            >
+              Start a new edition
+            </Button>
+          )}
           {current?.origin === 'user' && (
             <Button
               kind="danger"
@@ -207,6 +231,9 @@ export function TableEditor() {
             </Button>
           )}
         </div>
+        {current?.history && current.history.length > 0 && (
+          <p className="mt-2 text-xs text-slate-500">Earlier editions kept: {current.history.map((h) => `${h.edition} (${h.status}, ${new Date(h.savedAt).toLocaleDateString('en-AU')})`).join(' · ')}</p>
+        )}
         <p className="mt-2 text-xs text-slate-500">
           Saved as entered by {settings.userName || 'you (add your name in Settings)'}. Values must come from your own licensed copy of the Standard.
         </p>

@@ -923,8 +923,9 @@ Main earthing conductor and PE continuity: R ≤ R_max ⚠PH
 RCD: t_trip at I_Δn ≤ t_max ⚠PH
 ```
 
-**Table values.** `AS3000.S8.ir_min`, `AS3000.S8.ir_test_voltage`, `AS3017.max_measured_rphe`,
-`AS3000.S8.earth_continuity_max`, `AS3000.S8.rcd_trip_time` ⚠PH ⚑ED.
+**Table values.** `AS3000.VERIFY` rows `ir_test_voltage_V`, `ir_min_MOhm`, `rcd_trip_max_ms`, `mec_continuity_max_ohm`,
+`rphe_tolerance_pct` ⚠PH ⚑ED. The hot correction uses the copper temperature coefficient α₂₀ ⓕ; the operating temperature is the
+cable's rating temperature (conservative). Where AS/NZS 3017 measured-value tables are used instead, compare against those.
 
 **Worked example.** GPO circuit 25 m 2.5/2.5 mm²: R_phe,calc = 25 × (6.896 + 6.896)/1000 = **0.345 Ω**;
 measured 0.36 Ω → within ‡ITV ±10 % ✓. Measured Z_ext = 0.30 Ω at 20 °C.
@@ -960,7 +961,7 @@ IR at ‡ITV 500 V DC: 200 MΩ ≥ ‡ITV 1 MΩ ✓. RCD: 22 ms ≤ ‡ITV 300 m
 | `calc.battery` | Battery | I = P/(V_min η); t = E_usable/P | `AS5139.RULES` ⚠PH |
 | `calc.hot-water` | Hot water | I = P/U₀ | DNSP controlled load ⚑DNSP |
 | `calc.phase-balance` | Phase balance | Imb% = 100(max−avg)/avg; I_N formula | SIR ⚑DNSP |
-| `calc.verification` | Testing | R_phe = L(ρ/S_ph + ρ/S_pe); hot correction | `AS3000.S8.*`, `AS3017.*` ⚠PH |
+| `calc.verification` | Testing | R_phe = L(ρ/S_ph + ρ/S_pe); hot correction | `AS3000.VERIFY` ⚠PH |
 
 ---
 

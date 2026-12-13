@@ -32,6 +32,14 @@ describe('PDF report', () => {
     expect(out.startsWith('%PDF')).toBe(true);
   });
 
+  it('includes completion test results when recorded', () => {
+    const p2 = exampleHouse();
+    p2.tests = { date: '2026-12-01', tester: 'T', zExtMeasOhm: 0.3, mecOhm: 0.1, circuits: { c4: { rpheOhm: 0.36, irMOhm: 200, rcdTripMs: 22, polarityOk: true, connectionsOk: true } } };
+    const withTests = buildReport(p2, runDesign(p2, data), data, details, { working: false, generatedAt: new Date('2026-12-13') }).output().length;
+    const without = buildReport(p, d, data, details, { working: false, generatedAt: new Date('2026-12-13') }).output().length;
+    expect(withTests).toBeGreaterThan(without);
+  });
+
   it('builds without fonts (Helvetica fallback)', () => {
     const doc = buildReport(p, d, data, { ...details, company: '' }, { working: false });
     expect(doc.output().startsWith('%PDF')).toBe(true);

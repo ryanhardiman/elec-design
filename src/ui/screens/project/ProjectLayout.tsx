@@ -5,6 +5,11 @@ import { applyPatch } from '../../../engine/project';
 import { runDesign } from '../../../engine/pipeline';
 import type { DesignResult } from '../../../engine/pipeline';
 import type { Fix } from '../../../engine/types';
+import type { DataProvider } from '../../../data/resolve';
+import { diffSnapshot } from '../../../engine/recheck';
+import type { RecheckDiff } from '../../../engine/recheck';
+import { Testing } from './Testing';
+import { Recheck } from './Recheck';
 import { useDataProvider, useProject } from '../../../store/hooks';
 import { exportProject } from '../../../store/io';
 import { Button, TrainingBanner } from '../../components/ui';
@@ -24,6 +29,8 @@ export interface ProjectProps {
   update: (p: Project) => void;
   design: DesignResult;
   applyFix: (f: Fix) => void;
+  data: DataProvider;
+  recheck: RecheckDiff | null;
 }
 
 const TABS = [
@@ -36,6 +43,8 @@ const TABS = [
   ['solar', 'Solar & battery'],
   ['design', 'Design'],
   ['schedule', 'Schedule'],
+  ['testing', 'Testing'],
+  ['recheck', 'Re-check'],
   ['report', 'Report'],
 ] as const;
 
@@ -50,7 +59,8 @@ export function ProjectLayout() {
     const all = [...(f.patch ? [f.patch] : []), ...(f.patches ?? [])];
     if (all.length) update(all.reduce((p, x) => applyPatch(p, x), project));
   };
-  const props: ProjectProps = { project, update, design, applyFix };
+  const recheck = project.lastCheck ? diffSnapshot(project.lastCheck, project, design, data) : null;
+  const props: ProjectProps = { project, update, design, applyFix, data, recheck };
   const s = design.summary;
 
   return (
@@ -69,6 +79,14 @@ export function ProjectLayout() {
           Export project
         </Button>
       </div>
+      {recheck?.changed && (
+        <div className="no-print rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+          Standards data or results have changed since this design was last checked ({new Date(project.lastCheck!.at).toLocaleDateString('en-AU')}).{' '}
+          <NavLink to={`/p/${project.id}/recheck`} className="font-semibold underline">
+            Review the changes
+          </NavLink>
+        </div>
+      )}
       <nav className="no-print -mx-3 flex gap-1 overflow-x-auto border-b border-slate-200 px-3">
         {TABS.map(([path, label]) => (
           <NavLink
@@ -93,6 +111,8 @@ export function ProjectLayout() {
         <Route path="design/:step" element={<Design {...props} />} />
         <Route path="schedule" element={<Schedule {...props} />} />
         <Route path="report" element={<Report {...props} />} />
+        <Route path="testing" element={<Testing {...props} />} />
+        <Route path="recheck" element={<Recheck {...props} />} />
       </Routes>
     </div>
   );

@@ -10,17 +10,19 @@ starting with Victoria. It does two jobs:
 > **Disclaimer.** This is a design aid. It does not replace the electrician's own judgement, the published
 > Standards, the NCC, the Victorian Service & Installation Rules or distributor requirements.
 
-## Status – stage 4
+## Status – stage 5
 
 | Built | Coming |
 |---|---|
-| Projects (create, duplicate, export/import JSON), project setup with editions | Stage 5: verification tests, project re-check after data changes |
-| Loads by room and by load group | Stage 6: template for other states |
+| Projects (create, duplicate, export/import JSON), project setup with editions | Stage 6: template for other states |
+| Loads by room and by load group | |
 | Boards, consumer mains, submains, circuits | |
 | Step 1 maximum demand (incl. cooking and EV), step 2 mains/submains, step 3 main switch, step 4 cable sizing with derating, step 5 voltage drop with running totals | |
 | Step 6 earth fault loop impedance (Zs vs Zs max, maximum length), step 7 prospective fault current and device kA ratings per board, step 8 earthing (MEC, protective earths) and bonding | |
 | Step 9 RCD allocation (circuits needing RCDs, circuits per RCD, I_Δn, lighting spread, EV RCD type), step 10 conduit fill (with grouping cross-check), step 11 NCC lighting power density | |
 | Step 12 solar PV (cold string V_oc, hot V_mp, current factor, array/inverter ratio, DC voltage drop, AC voltage rise to the point of supply, export limit), battery (DC current, cable and device, DC fault rating, backup time, AS/NZS 5139 checklist) and hot water (boost element, controlled load); step 13 phase balance (MD per phase, imbalance, neutral current, suggested moves) | |
+| Completion tests (Testing tab): R_phe measured vs calculated, loop impedance corrected to operating temperature, IR, polarity, connections, RCD trip times, MEC continuity – included in the PDF | |
+| Re-check: accept a design to save its results and the data used; after a new edition or corrected values, the project and project list show “needs re-check” and the Re-check tab lists the tables, checks and values that changed. “Start a new edition” on any table copies the current values and keeps the old edition in history | |
 | PDF design report: company details and logo, summary, items to resolve, circuit schedule, calculations (optional full working), Standards data used with editions, disclaimer, signature block | |
 | Circuit schedule (printable) incl. kA, RCD, earth size, Zs and Zs max; reference library, quick-reference sheet, 17 quick calculators | |
 | Standards data screens: paste from spreadsheet, edition, verified status, checklist | |

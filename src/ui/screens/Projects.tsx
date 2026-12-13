@@ -1,5 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { runDesign } from '../../engine/pipeline';
+import { diffSnapshot } from '../../engine/recheck';
 import { Link, useNavigate } from 'react-router-dom';
 import { dataStatusSummary } from '../../data/resolve';
 import { exampleHouse } from '../../engine/examples/exampleHouse';
@@ -15,7 +17,23 @@ export function Projects() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
-  const status = dataStatusSummary(useDataProvider('licensed'));
+  const licensed = useDataProvider('licensed');
+  const training = useDataProvider('training');
+  const status = dataStatusSummary(licensed);
+  /** Projects whose accepted design is affected by data changes. */
+  const stale = useMemo(() => {
+    const out = new Set<string>();
+    for (const p of projects) {
+      if (!p.lastCheck) continue;
+      const data = p.dataMode === 'training' ? training : licensed;
+      try {
+        if (diffSnapshot(p.lastCheck, p, runDesign(p, data), data).changed) out.add(p.id);
+      } catch {
+        /* ignore a project that cannot be evaluated */
+      }
+    }
+    return out;
+  }, [projects, licensed, training]);
 
   const create = async () => {
     const p = newProject();
@@ -50,6 +68,11 @@ export function Projects() {
           – or open the example project, which uses training values.
         </div>
       )}
+      {stale.size > 0 && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+          <b>{stale.size} accepted design(s) are affected by Standards data changes.</b> Open each one marked “needs re-check” and review the Re-check tab.
+        </div>
+      )}
       <Card
         title="Projects"
         actions={
@@ -77,6 +100,7 @@ export function Projects() {
                     {[p.client.name, p.site.address, p.site.suburb].filter(Boolean).join(' · ') || 'No client/address yet'} · {p.supply.phases === 1 ? 'Single' : 'Three'} phase · updated{' '}
                     {new Date(p.updatedAt).toLocaleDateString('en-AU')}
                     {p.dataMode === 'training' && <span className="ml-2 rounded bg-yellow-200 px-1 text-yellow-900">training data</span>}
+                    {stale.has(p.id) && <span className="ml-2 rounded bg-amber-100 px-1 font-semibold text-amber-900">needs re-check</span>}
                   </div>
                 </Link>
                 <div className="flex gap-1">

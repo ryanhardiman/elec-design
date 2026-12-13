@@ -61,6 +61,8 @@ export interface TableData {
   notes?: string;
   /** Where this copy came from: user paste, bundled private pack, training pack. */
   origin: 'user' | 'bundled' | 'training';
+  /** Earlier editions/values kept when a new edition is saved (newest first). */
+  history?: { edition: string; rows: Row[]; status: DataStatus; savedAt: string }[];
 }
 
 export interface StandardInfo {

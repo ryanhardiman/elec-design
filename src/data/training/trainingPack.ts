@@ -171,6 +171,13 @@ export const TRAINING_PACK: TableData[] = [
     { rule: 'string_protection_strings', value: 3, unit: '', ref: 'ITV' },
     { rule: 'dc_vd_max_pct', value: 3, unit: '%', ref: 'ITV' },
   ]),
+  pack('AS3000.VERIFY', [
+    { rule: 'ir_test_voltage_V', value: 500, unit: 'V', ref: 'ITV' },
+    { rule: 'ir_min_MOhm', value: 1, unit: 'MΩ', ref: 'ITV' },
+    { rule: 'rcd_trip_max_ms', value: 300, unit: 'ms', ref: 'ITV' },
+    { rule: 'mec_continuity_max_ohm', value: 0.5, unit: 'Ω', ref: 'ITV' },
+    { rule: 'rphe_tolerance_pct', value: 10, unit: '%', ref: 'ITV' },
+  ]),
   pack('AS4777.RULES', [{ rule: 'voltage_rise_max_pct', value: 2, unit: '%', ref: 'ITV' }]),
   pack('CER.RULES', [{ rule: 'array_inverter_ratio_max', value: 1.33, unit: '', ref: 'ITV' }]),
   pack('AS5139.RULES', [{ rule: 'k_batt', value: 1.25, unit: '', ref: 'ITV' }]),

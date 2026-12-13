@@ -7,6 +7,7 @@ import type { DesignResult, DesignStep } from '../engine/pipeline';
 import type { Project } from '../engine/project';
 import type { CalcResult, Flag } from '../engine/types';
 import { SCHEDULE_HEADERS, scheduleRows } from './schedule';
+import { runVerification } from '../engine/verify';
 
 export interface ReportDetails {
   userName: string;
@@ -314,6 +315,42 @@ export function buildReport(project: Project, design: DesignResult, data: DataPr
       if (opts.working && r.references.length) para(`References: ${r.references.map((x) => `${x.standard} ${x.ref}`).join('; ')}`, 7.5, 'normal', [71, 85, 105], 2);
     }
   }
+
+  // ---- 5b. Completion tests ----
+  const tr = project.tests;
+  if (tr && (Object.keys(tr.circuits).length || tr.mecOhm != null)) {
+    heading('Completion test results');
+    para(
+      `Tested ${tr.date ? new Date(tr.date).toLocaleDateString('en-AU') : '(date not recorded)'} by ${tr.tester || '—'}; instrument ${tr.instrument || '—'}; ` +
+        `test temperature ${tr.testTempC ?? 20} °C; measured Z_ext ${tr.zExtMeasOhm ?? '—'} Ω; main earthing conductor ${tr.mecOhm ?? '—'} Ω.`,
+      8.5,
+    );
+    const v = runVerification(project, design, data);
+    table(
+      ['Cct', 'R_phe calc (Ω)', 'R_phe meas (Ω)', 'Z_s op (Ω)', 'Z_s max (Ω)', 'IR (MΩ)', 'Polarity', 'Connections', 'RCD (ms)', 'Result'],
+      project.circuits.map((c) => {
+        const r = v.find((i) => i.id === c.id)!.result;
+        const o = r.outputs as { rpheCalcOhm: number; zsOpOhm: number | null };
+        const t = tr.circuits[c.id] ?? {};
+        const yn = (x?: boolean) => (x == null ? '—' : x ? 'OK' : 'FAIL');
+        return [
+          c.number,
+          o.rpheCalcOhm.toFixed(3),
+          t.rpheOhm?.toString() ?? '—',
+          o.zsOpOhm != null ? o.zsOpOhm.toFixed(3) : '—',
+          design.circuits[c.id]?.zsMaxOhm?.toFixed(3) ?? '—',
+          t.irMOhm?.toString() ?? '—',
+          yn(t.polarityOk),
+          yn(t.connectionsOk),
+          t.rcdTripMs?.toString() ?? '—',
+          r.ok === true ? 'PASS' : r.ok === false ? 'FAIL' : 'INCOMPLETE',
+        ];
+      }),
+      { styles: { font, fontSize: 7, cellPadding: 0.8 } },
+    );
+    for (const it of v) for (const f of it.result.flags.filter((x) => x.severity === 'fail')) flagLine(f);
+  }
+  if (project.lastCheck) para(`Design accepted ${new Date(project.lastCheck.at).toLocaleDateString('en-AU')}.`, 8.5, 'normal', [71, 85, 105]);
 
   // ---- 6. Data sources ----
   heading('Standards data used');

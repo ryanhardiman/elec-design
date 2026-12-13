@@ -323,3 +323,9 @@ Each stage ends with a usable app, passing tests and an updated README.
 - PV voltage rise follows the inverter circuit selected on the Solar & battery tab, then every section back to the point of supply. PV cable and battery DC cable ratings are entered by the designer (manufacturer / AS/NZS 5033 derated values) rather than looked up.
 - New data tables: `AS5033.RULES`, `AS4777.RULES`, `CER.RULES`, `AS5139.RULES` (optional), and the `phase_imbalance_max_pct` supply rule (optional; without it the app only suggests improvements).
 - Phase balance suggests single moves (a circuit with its loads, or an unassigned load) from the heaviest to the lightest phase, ranked by the imbalance they give.
+
+### Stage 5 notes
+
+- Completion tests live on the project (`tests`) and are checked by `calc.verification` against `AS3000.VERIFY` and the design's Z_s,max. They are not a design step, so untested circuits don't count as incomplete design checks.
+- Accepting a design stores a snapshot (`lastCheck`): every check result, key numbers (MD, I_z, VD %, Z_s, fault current) and a fingerprint of each table the design uses (edition, status, hash of values). The project and the project list compare the snapshot with the current data and flag "needs re-check".
+- Saving a table under a new edition keeps the previous edition in the table's `history` (last five), and clears the verified status.

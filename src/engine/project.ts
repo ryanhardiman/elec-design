@@ -186,6 +186,38 @@ export interface BatterySystem {
   checks: { location: boolean; clearances: boolean; isolation: boolean; signage: boolean };
 }
 
+/** Measured values for one circuit (completion tests). */
+export interface CircuitTest {
+  rpheOhm?: number;
+  zsMeasOhm?: number;
+  irMOhm?: number;
+  polarityOk?: boolean;
+  connectionsOk?: boolean;
+  rcdTripMs?: number;
+}
+
+export interface TestRecord {
+  date?: string;
+  tester?: string;
+  instrument?: string;
+  /** Temperature at the time of test, °C (default 20). */
+  testTempC?: number;
+  zExtMeasOhm?: number;
+  mecOhm?: number;
+  /** IR of the whole installation (mains to earth) if tested together. */
+  irInstallationMOhm?: number;
+  circuits: Record<string, CircuitTest>;
+}
+
+/** Results and data fingerprint saved when the designer accepts a (re-)check. */
+export interface DesignSnapshot {
+  at: string;
+  mode: string;
+  tables: Record<string, { edition: string | null; status: string; hash: string }>;
+  results: Record<string, { label: string; ok: boolean | null }>;
+  numbers: Record<string, { label: string; value: number | null }>;
+}
+
 export interface Project {
   id: string;
   schemaVersion: 1;
@@ -218,6 +250,8 @@ export interface Project {
   lighting?: { zones: LightingZone[]; luminaires: Luminaire[] };
   pv?: PvSystem;
   battery?: BatterySystem;
+  tests?: TestRecord;
+  lastCheck?: DesignSnapshot;
   settings: {
     vdSplit: { mains: number; submains: number; final: number };
     socketLoadModel: 'end' | 'distributed';

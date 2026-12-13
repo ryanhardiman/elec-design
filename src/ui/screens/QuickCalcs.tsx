@@ -29,9 +29,10 @@ import { runPv } from '../../engine/calcs/pv';
 import { runBattery } from '../../engine/calcs/battery';
 import { runHotWater } from '../../engine/calcs/hotwater';
 import { runPhaseCurrents } from '../../engine/calcs/phase';
+import { runVerifyCircuit } from '../../engine/calcs/verification';
 import { NEW_BATTERY, NEW_PV } from './project/Solar';
 
-export const QUICK_CALC_IDS = ['calc.md', 'calc.cooking', 'calc.ccc', 'calc.vd', 'calc.ev', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.earthing', 'calc.bonding', 'calc.rcd', 'calc.conduit', 'calc.ncc-lighting', 'calc.pv', 'calc.battery', 'calc.hot-water', 'calc.phase-balance'];
+export const QUICK_CALC_IDS = ['calc.md', 'calc.cooking', 'calc.ccc', 'calc.vd', 'calc.ev', 'calc.protection', 'calc.efli', 'calc.pfc', 'calc.earthing', 'calc.bonding', 'calc.rcd', 'calc.conduit', 'calc.ncc-lighting', 'calc.pv', 'calc.battery', 'calc.hot-water', 'calc.phase-balance', 'calc.verification'];
 
 const TITLES: Record<string, string> = {
   'calc.md': 'Maximum demand',
@@ -51,6 +52,7 @@ const TITLES: Record<string, string> = {
   'calc.battery': 'Battery DC current and backup time',
   'calc.hot-water': 'Water heater circuit',
   'calc.phase-balance': 'Phase balance and neutral current',
+  'calc.verification': 'Test results – R_phe, hot Z_s, IR, RCD',
 };
 
 function Grid({ children }: { children: ReactNode }) {
@@ -595,6 +597,44 @@ function PhaseCalc({ ctx }: { ctx: CalcContext }) {
   );
 }
 
+function VerifyCalc({ ctx }: { ctx: CalcContext }) {
+  const [v, setV] = useState({ lengthM: 25, phaseMm2: 2.5, earthMm2: 2.5, operatingTempC: 75, zsMaxOhm: 1.15, testTempC: 20, zExt: 0.3, rphe: 0.36, ir: 200, rcd: 22 });
+  const n = (k: keyof typeof v, label: string) => (
+    <Field label={label}>
+      <NumberInput value={v[k]} onChange={(x) => setV({ ...v, [k]: x ?? 0 })} />
+    </Field>
+  );
+  const r = runVerifyCircuit(ctx, {
+    label: 'circuit',
+    phaseMm2: v.phaseMm2,
+    earthMm2: v.earthMm2,
+    lengthM: v.lengthM,
+    operatingTempC: v.operatingTempC,
+    zsMaxOhm: v.zsMaxOhm,
+    rcdProtected: v.rcd > 0,
+    testTempC: v.testTempC,
+    zExtMeasOhm: v.zExt,
+    test: { rpheOhm: v.rphe, irMOhm: v.ir, rcdTripMs: v.rcd || undefined, polarityOk: true, connectionsOk: true },
+  });
+  return (
+    <Res r={r}>
+      <p className="mb-2 text-xs text-slate-600">Polarity and connections are taken as OK here. Z_s,max comes from the loop impedance calculator.</p>
+      <Grid>
+        {n('lengthM', 'Route length (m)')}
+        {n('phaseMm2', 'Active (mm²)')}
+        {n('earthMm2', 'Earth (mm²)')}
+        {n('operatingTempC', 'Operating temp (°C)')}
+        {n('zsMaxOhm', 'Z_s max (Ω)')}
+        {n('testTempC', 'Test temp (°C)')}
+        {n('zExt', 'Measured Z_ext (Ω)')}
+        {n('rphe', 'Measured R_phe (Ω)')}
+        {n('ir', 'IR (MΩ)')}
+        {n('rcd', 'RCD trip (ms, 0 = no RCD)')}
+      </Grid>
+    </Res>
+  );
+}
+
 function Res({ r, children }: { r: CalcResult; children: ReactNode }) {
   return (
     <div className="space-y-3">
@@ -645,6 +685,7 @@ export function QuickCalcs() {
     'calc.battery': BatteryCalc,
     'calc.hot-water': HotWaterCalc,
     'calc.phase-balance': PhaseCalc,
+    'calc.verification': VerifyCalc,
   }[calcId]!;
   return (
     <div className="space-y-3">
