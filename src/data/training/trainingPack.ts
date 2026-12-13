@@ -57,7 +57,7 @@ function cccRows(ctId: string): Row[] {
   });
 }
 
-const groupingSeq = [1.0, 0.85, 0.8, 0.75, 0.7, 0.68, 0.65, 0.62, 0.6, 0.58, 0.56, 0.55];
+const groupingSeq = [1.0, 0.85, 0.8, 0.75, 0.7, 0.68, 0.65, 0.62, 0.6, 0.58, 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.5, 0.5, 0.49, 0.49];
 const groupingRows: Row[] = GROUPING_ARRANGEMENTS.map((a, i) => ({
   arrangement: a.id,
   ...Object.fromEntries(

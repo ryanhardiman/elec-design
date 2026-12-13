@@ -341,6 +341,14 @@ k_θ ≈ √[ (θ_c − θ_a) / (θ_c − θ_ref) ]
 | k_g | Grouping (bunching) factor | – |
 | k_θ | Ambient temperature factor | – |
 | k_i | Thermal insulation factor (partially/completely surrounded) | – |
+
+**Thermal insulation in the 2017 edition.** AS/NZS 3008.1.1:2017 gives no single k_i. It prints direct ratings for
+cables partially or completely surrounded by insulation as extra columns of the rating tables. Where those ratings are
+entered (`AS3008.INSUL.<cable>`), the app uses them as I_t and sets k_i = 1. A factor in `AS3008.INSULATION` is used
+only if no direct rating is entered.
+
+**Grouping columns the Standard skips** (e.g. 11 circuits) use the next larger count, which gives a lower factor. A
+blank ambient column uses the next hotter column. Both choices are conservative.
 | k_d, k_s | Depth of laying and soil thermal resistivity factors (buried cables) | – |
 | θ_c | Maximum conductor operating temperature of the insulation (e.g. 75 °C or 90 °C) | °C |
 | θ_a | Actual ambient (air or ground) | °C |

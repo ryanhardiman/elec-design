@@ -41,25 +41,64 @@ export function computeIz(b: Builder, input: CccInput, label = ''): IzResult {
   if (!ct) throw new MissingData('catalogue', `unknown cable type ${input.cableTypeId}`);
   if (!m) throw new MissingData('catalogue', `unknown installation method ${input.method}`);
 
-  const It = b.value(`AS3008.CCC.${ct.id}`, (r) => r.size_mm2 === input.sizeMm2, input.method, `${input.sizeMm2} mm², ${m.name}`);
+  let It = b.value(`AS3008.CCC.${ct.id}`, (r) => r.size_mm2 === input.sizeMm2, input.method, `${input.sizeMm2} mm², ${m.name}`);
   b.line({ label: `${label}Tabulated rating I_t`, substitution: `${ct.name}, ${input.sizeMm2} mm², ${m.name}`, value: It, unit: 'A' });
+
+  // Thermal insulation: a direct rating from the Standard's insulation columns replaces I_t where entered;
+  // otherwise a factor k_i (only if the edition gives one).
+  let ki = 1;
+  let insulDirect = false;
+  if (input.insulation !== 'none') {
+    const enclosed = m.id === 'enclosed_air';
+    const col = `${input.insulation}_${enclosed ? 'enclosed' : 'unenclosed'}`;
+    const insulKey = `AS3008.INSUL.${ct.id}`;
+    const desc = `${input.sizeMm2} mm², ${input.insulation}ly surrounded, ${enclosed ? 'enclosed' : 'unenclosed'}`;
+    const direct = b.ctx.data.get(insulKey)?.data ? b.tryValue(insulKey, (r) => r.size_mm2 === input.sizeMm2, col, desc) : null;
+    if (direct != null) {
+      It = direct;
+      insulDirect = true;
+      b.line({ label: `${label}Rating in thermal insulation I_t`, substitution: `${desc} (replaces the rating above)`, value: It, unit: 'A' });
+    } else {
+      const f = b.tryValue('AS3008.INSULATION', (r) => r.condition === input.insulation, 'factor', `${input.insulation}ly surrounded`);
+      if (f == null) {
+        throw new MissingData(insulKey, `no rating in thermal insulation for ${ct.name} ${desc}, and no insulation factor entered`);
+      }
+      ki = f;
+    }
+  }
 
   // Grouping
   let kg = 1;
+  let groupNote = '';
   const n = Math.max(1, Math.round(input.grouping.circuits));
   if (n > 1) {
-    const col = `n${Math.min(n, GROUPING_MAX_COLS)}`;
-    kg = b.value('AS3008.GROUPING', (r) => r.arrangement === input.grouping.arrangement, col, `${input.grouping.arrangement}, ${n} circuits`);
+    // Use the column for n; where the Standard has none (blank), the next larger number of circuits (lower factor).
+    const row = b.row('AS3008.GROUPING', (r) => r.arrangement === input.grouping.arrangement, input.grouping.arrangement);
+    let used: number | null = null;
+    for (let c = Math.min(n, GROUPING_MAX_COLS); c <= GROUPING_MAX_COLS; c++) {
+      const v = row[`n${c}`];
+      if (typeof v === 'number') {
+        kg = v;
+        used = c;
+        break;
+      }
+    }
+    b.record('AS3008.GROUPING', `${input.grouping.arrangement}, ${n} circuits`, used == null ? null : kg);
+    if (used == null) throw new MissingData('AS3008.GROUPING', `Grouping factors: no value for ${input.grouping.arrangement} at ${n} or more circuits`);
+    groupNote = used === n || (n > GROUPING_MAX_COLS && used === GROUPING_MAX_COLS) ? '' : ` (no ${n}-circuit column – ${used}-circuit value used)`;
   }
-  b.line({ label: `${label}Grouping factor k_g`, substitution: n > 1 ? `${n} circuits, ${input.grouping.arrangement}` : 'single circuit', value: kg });
+  b.line({ label: `${label}Grouping factor k_g`, substitution: n > 1 ? `${n} circuits, ${input.grouping.arrangement}${groupNote}` : 'single circuit', value: kg });
 
   // Ambient
   const cols = m.ambient === 'air' ? AMBIENT_AIR_COLS : AMBIENT_GROUND_COLS;
   const key = m.ambient === 'air' ? 'AS3008.AMBIENT_AIR' : 'AS3008.AMBIENT_GROUND';
-  const col = nextHigher(cols, input.ambientC);
-  if (col == null) {
+  const first = nextHigher(cols, input.ambientC);
+  if (first == null) {
     throw new MissingData(key, `ambient ${input.ambientC} °C is above the highest column of the ambient table`);
   }
+  // Next higher ambient column that has a value (a blank column falls to the next hotter one – conservative).
+  const arow = b.row(key, (r) => r.conductor_c === ct.ratingTempC, `conductor ${ct.ratingTempC} °C`);
+  const col = cols.filter((c) => c >= first).find((c) => typeof arow[`t${c}`] === 'number') ?? first;
   const kTheta = b.value(key, (r) => r.conductor_c === ct.ratingTempC, `t${col}`, `conductor ${ct.ratingTempC} °C, ambient ${col} °C`);
   b.line({
     label: `${label}Ambient temperature factor k_θ`,
@@ -67,12 +106,11 @@ export function computeIz(b: Builder, input: CccInput, label = ''): IzResult {
     value: kTheta,
   });
 
-  // Thermal insulation
-  let ki = 1;
-  if (input.insulation !== 'none') {
-    ki = b.value('AS3008.INSULATION', (r) => r.condition === input.insulation, 'factor', `${input.insulation}ly surrounded`);
-  }
-  b.line({ label: `${label}Thermal insulation factor k_i`, substitution: input.insulation === 'none' ? 'not in insulation' : input.insulation, value: ki });
+  b.line({
+    label: `${label}Thermal insulation factor k_i`,
+    substitution: input.insulation === 'none' ? 'not in insulation' : insulDirect ? 'rating in insulation used directly' : input.insulation,
+    value: ki,
+  });
 
   const iz = It * kg * kTheta * ki;
   b.line({

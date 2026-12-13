@@ -99,7 +99,8 @@ export const DEVICE_RATINGS_A = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100,
 
 export const AMBIENT_AIR_COLS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const;
 export const AMBIENT_GROUND_COLS = [10, 15, 20, 25, 30, 35, 40] as const;
-export const GROUPING_MAX_COLS = 12;
+/** Grouping table columns n1…n20; the last applies to 20 or more circuits. */
+export const GROUPING_MAX_COLS = 20;
 
 // ---------- Stage 3 ----------
 

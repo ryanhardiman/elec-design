@@ -179,6 +179,29 @@ const groupingCols: ColumnDef[] = [
   })),
 ];
 
+function insulDef(ct: (typeof CABLE_TYPES)[number]): TableDef {
+  return {
+    key: `AS3008.INSUL.${ct.id}`,
+    standardId: 'AS3008_1_1',
+    source: 'Current-carrying capacity tables – columns for cables in thermal insulation (Clause 3.4.3)',
+    title: `Current ratings in thermal insulation – ${ct.name}`,
+    description:
+      'Direct ratings (A) for cables partially or completely surrounded by thermal insulation, unenclosed or in a wiring enclosure. ' +
+      'Where entered they replace the installation-method rating (ambient and grouping factors still apply). Leave blank where the Standard has no value.',
+    columns: [
+      { id: 'size_mm2', label: 'Size', type: 'number', unit: 'mm²', key: true },
+      { id: 'partial_unenclosed', label: 'Partially surrounded, unenclosed', type: 'number', unit: 'A' },
+      { id: 'complete_unenclosed', label: 'Completely surrounded, unenclosed', type: 'number', unit: 'A' },
+      { id: 'partial_enclosed', label: 'Partially surrounded, enclosed', type: 'number', unit: 'A' },
+      { id: 'complete_enclosed', label: 'Completely surrounded, enclosed', type: 'number', unit: 'A' },
+    ],
+    templateRows: ct.sizes.map((s) => ({ size_mm2: s, partial_unenclosed: null, complete_unenclosed: null, partial_enclosed: null, complete_enclosed: null })),
+    usedBy: ['calc.ccc'],
+    dependsOn: ['edition'],
+    optional: true,
+  };
+}
+
 function ambientDef(kind: 'air' | 'ground'): TableDef {
   const cols = kind === 'air' ? AMBIENT_AIR_COLS : AMBIENT_GROUND_COLS;
   return {
@@ -234,7 +257,7 @@ export const TABLE_DEFS: TableDef[] = [
     standardId: 'AS3008_1_1',
     source: 'Grouping derating factors (e.g. Tables 22–26)',
     title: 'Grouping factors',
-    description: 'Derating factor by arrangement (row) and number of circuits grouped (column). The last column applies to that number or more.',
+    description: 'Derating factor by arrangement (row) and number of circuits grouped (column). The last column applies to that number or more. Leave a column blank where the Standard has none: the app then uses the next larger number of circuits (a lower factor).',
     columns: groupingCols,
     templateRows: GROUPING_ARRANGEMENTS.map((a) => ({ arrangement: a.id, ...Object.fromEntries(Array.from({ length: GROUPING_MAX_COLS }, (_, i) => [`n${i + 1}`, null])) })),
     usedBy: ['calc.ccc'],
@@ -245,9 +268,9 @@ export const TABLE_DEFS: TableDef[] = [
   {
     key: 'AS3008.INSULATION',
     standardId: 'AS3008_1_1',
-    source: 'Thermal insulation rating factors (Clause 3.5 and notes)',
+    source: 'Thermal insulation rating factors, only if your edition gives a factor (Clause 3.4.3 and notes)',
     title: 'Thermal insulation factors',
-    description: 'Rating factor for cables in contact with building thermal insulation.',
+    description: 'Rating factor for cables in contact with building thermal insulation. Used only where the direct ratings in thermal insulation (tables "Current ratings in thermal insulation") are not entered.',
     columns: [
       { id: 'condition', label: 'Condition', type: 'string', key: true },
       { id: 'factor', label: 'Factor', type: 'number' },
@@ -259,7 +282,9 @@ export const TABLE_DEFS: TableDef[] = [
     ],
     usedBy: ['calc.ccc'],
     dependsOn: ['edition'],
+    optional: true,
   },
+  ...CABLE_TYPES.map(insulDef),
   ...CABLE_TYPES.map(vcDef),
   {
     key: 'AS3008.R',
