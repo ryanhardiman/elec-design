@@ -6,3 +6,6 @@ dev-dist
 src/data/private/*.json
 !src/data/private/README.md
 *.tsbuildinfo
+
+# Local backup archives
+*.zip
